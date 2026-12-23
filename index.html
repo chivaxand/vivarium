@@ -1,0 +1,2870 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- Vivarium: Docker in the browser. Server: vivarium.py. Developer notes: docs-ai/MAIN.md. -->
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vivarium</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke-width='2.5' stroke-linejoin='round'><rect width='32' height='32' rx='7' fill='%23007acc'/><path d='M7 25V15a9 9 0 0 1 18 0v10z' stroke='white'/><path d='M16 25v-7M16 20c-4 0-5-2-5-4 3 0 5 1 5 4zM16 18c0-3 2-4 5-4 0 3-2 4-5 4z' stroke='%23b5f08a' stroke-width='2'/></svg>">
+<style>
+:root {
+  --bg:#1e1e1e; --panel:#252526; --panel2:#2d2d30; --text:#d4d4d4; --dim:#8a8a8a; --border:#3c3c3c;
+  --accent:#007acc; --hover:#094771; --success:#388e3c; --danger:#f14c4c; --link:#4da3ff; --row-hover:rgba(255,255,255,.045);
+  --mono:ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; color-scheme:dark;
+  --row-line:rgba(255,255,255,.06); --warn:#d29922; --ok:#3fb950; --err-text:#f48771;
+}
+:root[data-theme="light"] {
+  --bg:#ffffff; --panel:#f3f3f3; --panel2:#e8e8e8; --text:#1f1f1f; --dim:#777; --border:#d0d0d0;
+  --accent:#0066b8; --hover:#cce4f7; --success:#2e7d32; --danger:#d32f2f; --link:#0b62c4; --row-hover:rgba(0,0,0,.04); color-scheme:light;
+  --row-line:rgba(0,0,0,.07); --warn:#b7791f; --ok:#2e7d32; --err-text:#c62828;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { height:100%; }
+html { -webkit-text-size-adjust:100%; -webkit-tap-highlight-color:transparent; }
+@supports (height:100dvh) { body { height:100dvh !important; } }      /* iOS: without the part under the browser's own bar */
+body { margin:0; display:flex; flex-direction:column; overflow:hidden; touch-action:manipulation; background:var(--bg); color:var(--text); font:13px -apple-system, "Segoe UI", sans-serif; }
+body.error-flash::after { content:''; position:fixed; inset:0; z-index:9999; background:var(--danger); opacity:.6; pointer-events:none; }
+
+/* Menu bar and popup menus */
+.menubar { flex:none; display:flex; align-items:center; padding:0 4px; background:var(--panel2); border-bottom:1px solid var(--border); user-select:none; }
+.menubar-item { padding:6px 10px; border-radius:4px; cursor:default; }
+.menubar-item:hover, .menubar-item.open { background:var(--hover); }
+.menubar-info { margin-left:auto; padding:0 10px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:text; cursor:text; }
+.menu { position:fixed; z-index:3000; min-width:230px; max-height:calc(100% - 4px); overflow-y:auto; padding:4px; background:var(--panel2); border:1px solid var(--border); border-radius:6px; box-shadow:0 6px 24px rgba(0,0,0,.45); user-select:none; }
+.menu-item { display:flex; align-items:center; padding:5px 10px 5px 4px; border-radius:4px; cursor:default; white-space:nowrap; }
+.menu-item:hover { background:var(--hover); }
+.menu-item.disabled { color:var(--dim); pointer-events:none; }
+.menu-check { width:20px; text-align:center; }
+.menu-title { flex:1; }
+.menu-key { margin-left:28px; color:var(--dim); font-size:12px; }
+.menu hr { border:0; border-top:1px solid var(--border); margin:4px 0; }
+
+/* Tabs */
+.tabs { flex:none; display:flex; align-items:flex-end; padding:4px 4px 0; background:var(--panel); border-bottom:1px solid var(--border); overflow-x:auto; scrollbar-width:none; user-select:none; }
+.tab { flex:none; display:flex; align-items:center; gap:6px; max-width:240px; padding:5px 12px; border:1px solid transparent; border-bottom:0; border-radius:6px 6px 0 0; color:var(--dim); cursor:default; }
+.tab:hover { color:var(--text); }
+.tab.active { background:var(--bg); border-color:var(--border); color:var(--text); margin-bottom:-1px; padding-bottom:6px; }
+.tab-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tab-count { min-width:16px; padding:0 5px; border-radius:8px; background:var(--danger); color:#fff; font-size:11px; line-height:16px; text-align:center; }
+.dot { flex:none; width:10px; height:10px; border-radius:3px; }
+
+/* Toolbar */
+.toolbar { flex:none; display:flex; align-items:stretch; gap:2px; padding:4px 8px; background:var(--panel); border-bottom:1px solid var(--border); overflow-x:auto; scrollbar-width:none; user-select:none; }
+.tool { all:unset; position:relative; flex:none; display:flex; flex-direction:column; align-items:center; gap:2px; min-width:50px; padding:3px 6px; border-radius:6px; font-size:11px; color:var(--text); cursor:pointer; }
+.tool:hover { background:var(--hover); }
+.tool.on { background:var(--panel2); box-shadow:inset 0 0 0 1px var(--border); }
+.tool:disabled { opacity:.35; cursor:default; background:none; }
+.tool-badge { position:absolute; top:0; right:4px; min-width:16px; padding:0 4px; border-radius:8px; background:var(--danger); color:#fff; font-size:10px; font-weight:600; line-height:16px; text-align:center; }
+.toolbar-sep { flex:none; width:1px; margin:6px; background:var(--border); }
+.toolbar-spacer { flex:1; }
+.banner { flex:none; display:flex; align-items:center; gap:12px; padding:6px 10px; background:rgba(229,160,13,.16); border-bottom:1px solid var(--border); }
+.banner span { flex:1; }
+
+/* Layout */
+.main { flex:1; display:flex; min-height:0; }
+.content { flex:1; min-width:0; display:flex; flex-direction:column; }
+.view { flex:1; min-height:0; display:flex; flex-direction:column; }
+.empty-hint { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; color:var(--dim); text-align:center; line-height:1.8; font-size:14px; }
+
+/* Split panes */
+.split { flex:1; display:flex; min-width:0; min-height:0; }
+.split.y { flex-direction:column; }
+.split > .pane { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
+.split > .pane.flex { flex:1; }
+.split-handle { flex:none; position:relative; z-index:1; background:var(--border); }
+.split.x > .split-handle { width:1px; cursor:col-resize; }
+.split.y > .split-handle { height:1px; cursor:row-resize; }
+.split.x > .split-handle::after { content:''; position:absolute; inset:0 -3px; }
+.split.y > .split-handle::after { content:''; position:absolute; inset:-3px 0; }
+.split-handle:hover, .split-handle.drag { background:var(--accent); }
+
+/* Side panel */
+.side { flex:none; position:relative; display:flex; background:var(--panel); border-left:1px solid var(--border); }
+.side-resizer { position:absolute; z-index:1; left:-3px; top:0; bottom:0; width:6px; cursor:col-resize; }
+.side.left { order:-1; border-left:0; border-right:1px solid var(--border); }
+.side.left .side-resizer { left:auto; right:-3px; }
+.side-resizer:hover { background:var(--accent); opacity:.5; }
+.side-sections { flex:1; min-width:0; display:flex; flex-direction:column; gap:14px; padding:8px; overflow:auto; }
+.section { flex:none; font-size:12px; }
+.section h4 { display:flex; align-items:center; gap:6px; margin:0 0 6px; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.05em; color:var(--dim); cursor:pointer; user-select:none; }
+.section-title { flex:1; }
+.section-title::before { content:'▾'; display:inline-block; width:14px; }
+.section h4:hover .section-title { color:var(--text); }
+.section-actions { display:flex; align-items:center; gap:4px; }
+.section.collapsed h4 { margin-bottom:0; }
+.section.collapsed .section-title::before { content:'▸'; }
+.section.collapsed > :not(h4), .section.collapsed .section-actions { display:none; }
+
+/* Drag to reorder (side sections) */
+.drag-ghost { opacity:.4; outline:1px dashed var(--dim); outline-offset:-1px; }
+.drag-clone { position:fixed; z-index:4000; margin:0; pointer-events:none; background:var(--panel2); color:var(--text); border:1px solid var(--accent) !important; border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,.45); }
+.section.drag-clone { box-sizing:content-box; padding:6px 8px; margin:-7px -9px; }
+.section.drag-clone > :not(h4) { display:none; }
+.section.drag-clone h4 { margin:0; }
+.drop-marker { position:fixed; z-index:4001; border-radius:2px; background:var(--accent); pointer-events:none; }
+.drop-marker.x { width:3px; margin-left:-1.5px; }
+.drop-marker.y { height:3px; margin-top:-1.5px; }
+
+/* Lists, read-outs, text outputs */
+.list { max-height:230px; overflow:auto; }
+.list-item { display:flex; align-items:center; gap:6px; height:24px; padding:0 4px 0 calc(4px + var(--depth, 0) * 14px); border-radius:4px; white-space:nowrap; cursor:default; user-select:none; }
+.list-item:hover { background:var(--row-hover); }
+.list-item.selected { background:var(--hover); }
+.list-arrow { flex:none; width:12px; margin-right:-2px; color:var(--dim); text-align:center; font-size:11px; }
+.list-title { flex:1; overflow:hidden; text-overflow:ellipsis; }
+.list-item.bold .list-title { font-weight:700; }
+.list-detail { flex:none; color:var(--dim); font-family:var(--mono); }
+.hint { color:var(--dim); line-height:1.5; }
+.readouts { width:100%; border-collapse:collapse; }
+.readouts td { padding:3px 4px; border-bottom:1px solid var(--border); }
+.readouts td:first-child { color:var(--dim); white-space:nowrap; }
+.readouts td:last-child { font-family:var(--mono); text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.readouts.props td { padding:4px 6px; vertical-align:top; }
+.readouts.props td:first-child { width:130px; }
+.readouts.props td:last-child { text-align:left; white-space:pre-wrap; user-select:text; }
+pre.output { margin:0; max-width:620px; max-height:55vh; overflow:auto; padding:6px 8px; background:var(--bg); border:1px solid var(--border); border-radius:4px; font:12px/1.5 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; }
+
+/* Form controls */
+.button { padding:6px 14px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:4px; cursor:pointer; font:inherit; white-space:nowrap; }
+.button:hover { border-color:var(--accent); }
+.button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+.button.danger { background:var(--danger); border-color:var(--danger); color:#fff; }
+.button.small { padding:2px 8px; font-size:12px; }
+.button:disabled { opacity:.5; cursor:not-allowed; }
+.icon-button { all:unset; flex:none; padding:0 5px; border-radius:3px; color:var(--dim); cursor:pointer; text-transform:none; letter-spacing:0; font-weight:400; }
+.icon-button:hover { background:var(--panel2); color:var(--text); }
+input[type=text], input[type=password], input[type=number], select { width:100%; min-width:0; padding:5px 8px; background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:4px; font:inherit; }
+:is(input[type=text], input[type=password], input[type=number], select):focus { outline:1px solid var(--accent); border-color:var(--accent); }
+input[type=range] { flex:1; min-width:0; accent-color:var(--accent); }
+input[type=checkbox] { margin:0; accent-color:var(--accent); }
+.check { display:flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; }
+.slider { display:flex; align-items:center; gap:8px; }
+.readout { flex:none; min-width:3ch; text-align:right; font-family:var(--mono); color:var(--dim); }
+.form { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:8px 12px; align-items:center; }
+.form .field { display:contents; }
+.form .field > label { color:var(--dim); white-space:nowrap; }
+.form .field.wide > * { grid-column:1 / -1; }
+.form-note { grid-column:1 / -1; color:var(--dim); font-size:12px; line-height:1.5; }
+
+/* Status bar */
+.status { flex:none; display:flex; align-items:center; gap:18px; padding:3px 10px; background:var(--accent); color:#fff; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; }
+.status.down { background:#a1260d; }
+.status-spacer { flex:1; }
+.status > :empty:not(.status-spacer) { display:none; }      /* a cell with nothing to say leaves no gap */
+.status button { all:unset; padding:0 8px; border-radius:3px; background:rgba(255,255,255,.18); font-weight:600; cursor:pointer; }
+.status button:hover { background:rgba(255,255,255,.32); }
+
+/* Windows (<dialog>), toast */
+.window { position:fixed; inset:auto; z-index:2000; margin:0; padding:0; flex-direction:column; min-width:320px; max-width:min(640px, 94vw); max-height:90vh; overflow:visible; outline:0; background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,.5); }
+.window[open] { display:flex; }
+.window::backdrop { background:rgba(0,0,0,.45); }
+.window-title { display:flex; align-items:center; padding:8px 8px 8px 14px; border-bottom:1px solid var(--border); font-weight:600; cursor:move; user-select:none; }
+.window-title span { flex:1; }
+.window-close { all:unset; padding:2px 8px; border-radius:4px; color:var(--dim); cursor:pointer; }
+.window-close:hover { background:#c0392b; color:#fff; }
+.window-body { padding:14px; overflow:auto; }
+.window-body p { margin:0 0 8px; line-height:1.5; }
+.window-footer { display:flex; justify-content:flex-end; gap:8px; padding:10px 14px; border-top:1px solid var(--border); }
+.window.wide { width:min(780px, 94vw); max-width:94vw; }
+.window.wide .window-body { display:flex; flex-direction:column; height:min(440px, 70vh); padding:0; }
+.toast { position:fixed; inset:auto auto 44px 50%; transform:translateX(-50%); z-index:6000; max-width:80vw; margin:0; padding:8px 16px; border:0; border-radius:6px; background:#000c; color:#fff; opacity:0; transition:opacity .2s; pointer-events:none; }
+.toast.show { opacity:1; }
+.about { display:flex; align-items:center; gap:14px; line-height:1.6; }
+.canvas { display:block; flex:none; }
+.names { margin:6px 0 10px; padding-left:18px; max-height:180px; overflow:auto; font-family:var(--mono); font-size:12px; line-height:1.6; }
+
+/* Filter bar above a table */
+.bar { flex:none; display:flex; align-items:center; gap:10px; padding:5px 8px; background:var(--panel); border-bottom:1px solid var(--border); white-space:nowrap; }
+.bar input[type=text] { width:220px; padding:3px 8px; }
+.details .bar input[type=text] { width:150px; }
+.bar select { width:auto; padding:2px 6px; }
+.bar .check { color:var(--dim); }
+.bar-spacer { flex:1; }
+.bar-note { color:var(--dim); font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; }
+
+/* Tables */
+.table-wrap { flex:1; min-height:0; overflow:auto; }
+.grid { width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:12px; }
+.grid th { position:sticky; top:0; z-index:1; padding:5px 8px; background:var(--panel); border-bottom:1px solid var(--border); color:var(--dim); font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default; user-select:none; }
+.grid.sortable th { cursor:pointer; }
+.grid.sortable th:hover, .grid th.sorted { color:var(--text); }
+.grid th.sorted::after { content:' ▴'; }
+.grid th.sorted.desc::after { content:' ▾'; }
+.grid td { position:relative; height:26px; padding:0 8px; border-bottom:1px solid var(--row-line); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:default; user-select:none; }
+.grid.select-text td { cursor:text; user-select:text; }
+.grid tr:hover td { background:var(--row-hover); }
+.grid tr { scroll-margin:36px 0 4px; }              /* scrollIntoView: not under the header */
+.grid tr.selected td { background:var(--hover); }
+.grid tr.group td { font-weight:600; }
+.grid td.indent { padding-left:30px; }
+.grid .check-cell { width:32px; text-align:center; }
+.grid .num { font-family:var(--mono); font-variant-numeric:tabular-nums; }
+.grid .dim { color:var(--dim); }
+.grid .warn { color:var(--warn); }
+.grid .bad { color:var(--danger); }
+.grid a { color:var(--link); text-decoration:none; }
+.grid a:hover { text-decoration:underline; }
+.grid .link + .link { margin-left:8px; }
+.grid .button + .button { margin-left:6px; }
+.grid.measure { width:max-content; min-width:0 !important; table-layout:auto; }      /* columns as wide as their content (createTable) */
+.grid.measure th { width:auto !important; }
+.col-resizer { position:absolute; right:0; top:0; bottom:0; width:8px; cursor:col-resize; touch-action:none; }
+.col-resizer::after { content:''; position:absolute; right:0; top:6px; bottom:6px; width:1px; background:var(--border); }
+.col-resizer:is(:hover, .drag)::after { top:0; bottom:0; width:2px; background:var(--accent); }
+.arrow { display:inline-block; width:16px; color:var(--dim); cursor:pointer; }
+.state { display:inline-block; width:8px; height:8px; margin-right:7px; border-radius:50%; background:var(--dim); vertical-align:0; }
+.state.ok { background:var(--ok); }
+.state.warn { background:var(--warn); }
+.state.bad { background:var(--danger); }
+.tag { display:inline-block; margin-left:6px; padding:0 5px; border-radius:3px; background:var(--panel2); color:var(--dim); font:400 10px/15px -apple-system, "Segoe UI", sans-serif; vertical-align:1px; }
+.meter { position:absolute; left:8px; right:8px; bottom:3px; height:3px; border-radius:2px; background:var(--panel2); overflow:hidden; }
+.meter > i { display:block; height:100%; background:var(--accent); }
+.meter.warn > i { background:var(--warn); }
+.meter.high > i { background:var(--danger); }
+.table-empty { padding:14px; text-align:center; }
+
+/* Container states (the dots of table rows) */
+.state.running { background:var(--ok); }
+.state.paused, .state.starting { background:var(--warn); }
+.state.restarting { background:#f0883e; }
+.state.unhealthy, .state.dead { background:var(--danger); }
+.state.created { background:transparent; box-shadow:inset 0 0 0 1.5px var(--dim); }
+
+/* Details under a table */
+.details { flex:1; min-height:0; display:flex; flex-direction:column; background:var(--bg); }
+.details-body { flex:1; min-height:0; position:relative; display:flex; flex-direction:column; }
+.pane-body { flex:1; min-height:0; display:flex; flex-direction:column; }
+.pane-scroll { flex:1; min-height:0; overflow:auto; padding:8px 14px; }
+.pane-body pre.output { flex:1; max-width:none; max-height:none; margin:8px; }
+.stack-buttons { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+
+/* Logs, exec and task output */
+.log-box { flex:1; min-height:0; position:relative; display:flex; }
+.log { flex:1; min-width:0; overflow:auto; padding:4px 10px; background:var(--bg); font:12px/1.45 var(--mono); white-space:pre; user-select:text; tab-size:4; }
+.log.wrap { white-space:pre-wrap; overflow-wrap:anywhere; }
+.log .err { color:var(--err-text); }
+.log .info { color:var(--link); }
+.log .ts { color:var(--dim); margin-right:10px; }
+.log .b { font-weight:700; }
+.c30, .c90 { color:#8a8a8a; } .c31, .c91 { color:#f14c4c; } .c32, .c92 { color:#23d18b; } .c33, .c93 { color:#e5c07b; }
+.c34, .c94 { color:#3b8eea; } .c35, .c95 { color:#d670d6; } .c36, .c96 { color:#29b8db; } .c37, .c97 { color:#e5e5e5; }
+:root[data-theme="light"] :is(.c32, .c92) { color:#1a7f37; } :root[data-theme="light"] :is(.c33, .c93) { color:#9a6700; }
+:root[data-theme="light"] :is(.c36, .c96) { color:#0a7ea4; } :root[data-theme="light"] :is(.c37, .c97) { color:#555; }
+.exec-row { flex:none; display:flex; gap:6px; padding:6px 8px; background:var(--panel); border-top:1px solid var(--border); }
+.exec-row input[type=text] { flex:1; font-family:var(--mono); }
+.exec-row select { width:auto; }
+
+/* Charts */
+.charts { flex:1; min-height:0; overflow:auto; display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); align-content:start; gap:14px 18px; padding:10px 14px; }
+.chart-box { min-width:0; }
+.chart-legend { display:flex; flex-wrap:wrap; gap:2px 12px; margin-bottom:3px; font-size:11px; color:var(--dim); white-space:nowrap; }
+.chart-legend .chart-title { color:var(--text); font-weight:600; }
+.chart-legend i { display:inline-block; width:8px; height:8px; margin-right:5px; border-radius:2px; }
+.chart-legend b { display:inline-block; min-width:9ch; color:var(--text); font:500 11px var(--mono); font-variant-numeric:tabular-nums; }
+canvas.chart { display:block; width:100%; background:var(--panel); border:1px solid var(--border); border-radius:4px; }
+.section .chart-box { margin-bottom:8px; }
+
+/* Cleanup page */
+.page { flex:1; min-height:0; overflow:auto; padding:12px 16px 30px; }
+.page .section { margin-bottom:24px; font-size:13px; }
+.page .section h4 { cursor:default; } .page .section-title::before { content:none; }
+.page .table-wrap { flex:none; max-height:280px; border:1px solid var(--border); border-radius:4px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; margin-bottom:24px; }
+.card { padding:10px 12px; background:var(--panel); border:1px solid var(--border); border-radius:6px; }
+.card-title { color:var(--dim); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
+.card-size { margin:4px 0 2px; font:600 20px var(--mono); }
+.card-note { color:var(--dim); font-size:12px; }
+.row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.row-actions select { width:auto; }
+
+/* Touch: bigger targets. Fields of 16px: under that iOS zooms the page into the field and stays there */
+.split-handle, .side-resizer, .window-title { touch-action:none; }
+@media (pointer:coarse) {
+  input[type=text], input[type=password], input[type=number], select { font-size:16px; }
+  .menubar-item { padding:9px 10px; }
+  .menu-item { padding:9px 10px 9px 4px; }
+  .tab, .tab.active { padding-top:8px; padding-bottom:8px; }
+  .grid th { padding:8px; }
+  .grid td { height:36px; }
+  .list-item { height:32px; }
+  .button.small { padding:6px 10px; }
+  .split.y > .split-handle { height:16px; background:var(--panel2); }
+  .split.y > .split-handle::before { content:''; position:absolute; left:50%; top:6px; width:40px; height:4px; margin-left:-20px; border-radius:2px; background:var(--dim); }
+}
+
+/* Phones, upright and turned (UI.phone): the side panel lies over the page */
+@media (max-width:760px), (max-height:500px) {
+  .main { position:relative; }
+  .side { position:absolute; inset:0; z-index:5; width:auto !important; border:0 !important; }
+  .side-resizer, .col-resizer { display:none; }
+  .status { gap:12px; overflow-x:auto; scrollbar-width:none; }
+  .status > * { flex:none; }
+  .window { min-width:min(320px, 94vw); }
+  .window .check { white-space:normal; }
+}
+@media (max-width:760px) {                                     /* UI.narrow */
+  .grid [data-wide], .toolbar-sep, .toolbar-spacer { display:none; }
+  .toolbar { padding:4px; }
+  .tool { flex:1 0 auto; min-width:0; padding:3px 2px; font-size:10px; white-space:nowrap; }
+  .tab { padding-left:9px; padding-right:9px; }
+}
+@media (max-height:500px) {
+  .status { display:none; }
+  .tool { font-size:0; min-width:40px; }
+  .split.y { flex-direction:row; }                             /* side by side: there is no height for two panes */
+  .split.y > .pane { flex:1; height:auto !important; }
+  .split.y > .split-handle { width:1px; height:auto; background:var(--border); pointer-events:none; }
+  .split.y > .split-handle::before { display:none; }
+}
+
+/* Phones: the views */
+@media (max-width:760px), (max-height:500px) {
+  .bar { overflow-x:auto; scrollbar-width:none; }
+  .bar > * { flex:none; }
+  .view .bar input[type=text] { flex:1 0 110px; width:110px; }
+  .view > .bar .bar-note { display:none; }
+  .cards { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); }
+  .page { padding:10px 10px 30px; }
+  .charts { grid-template-columns:repeat(auto-fit, minmax(min(300px, 100%), 1fr)); padding:10px; }
+}
+@media (max-width:760px) {                                     /* these buttons are tabs or in the menus too */
+  .tool:is([data-id=showLogs], [data-id=showStats], [data-id=showExec], [data-id=showInspect], [data-id=pull], [data-id=refresh]) { display:none; }
+}
+</style>
+</head>
+<body>
+<!-- The whole UI is built by App.ui.init() -->
+
+<script>
+'use strict';
+
+// --- Global Error Handler (SHARED) ---
+function flashError(message) {
+    console.error(message);
+    document.body.classList.add('error-flash');
+    setTimeout(() => document.body.classList.remove('error-flash'), 300);
+}
+window.onerror = (message, source, line, col) => flashError(`Error (${line}:${col}): ${message}`);
+window.onunhandledrejection = e => flashError('Unhandled rejection: ' + (e.reason?.stack || e.reason));
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+// --- App errors ---
+// An expected failure ("not found", bad input). Commands throw it; App.run shows the message as a toast.
+class UserError extends Error {}
+
+// --- UI Component Library ---
+class UI {
+
+    // ---------- Core (SHARED) ----------
+
+    static uid = 0;          // last generated id (field ids, radio group names)
+    static narrow = matchMedia('(max-width: 760px)');                          // small screens, the same conditions as in the CSS:
+    static phone = matchMedia('(max-width: 760px), (max-height: 500px)');      // little width; a phone, also turned
+
+    // children: nodes, strings, components ({ node }) or arrays of them; null / false / '' are skipped.
+    static createNode(tag, props = {}, ...children) {
+        const el = document.createElement(tag);
+        Object.entries(props).forEach(([key, val]) => {
+            if (val == null) return;
+            if (key === 'on') Object.entries(val).forEach(([event, fn]) => el.addEventListener(event, fn));
+            else if (key === 'dataset') Object.assign(el.dataset, val);
+            else if (key === 'classList') el.classList.add(...val);
+            else if (key === 'style') { if (typeof val === 'string') el.style.cssText = val; else Object.assign(el.style, val); }
+            else if (key in el) el[key] = val;
+            else el.setAttribute(key, val);
+        });
+        children.flat(Infinity).forEach(c => c != null && c !== false && c !== '' && el.append(c.node || c));
+        return el;
+    }
+
+    // Writes the text only when it differs, so a refresh leaves unchanged nodes alone.
+    static setText(el, text) {
+        text = String(text ?? '');
+        if (el.textContent !== text) el.textContent = text;
+    }
+
+    // Fires the bubbling `input` event that forms listen to. Native fields fire it themselves; a composite control
+    // calls this when its value changes in a way the browser does not report.
+    static notify(node) {
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // Keyed rendering. Returns sync(items, ...extra) that keeps one child of `parent` per item, matched by item.id.
+    // make(item) builds a row once and returns { node, update(item, ...extra) }; later calls only update it.
+    // Rows that stay are never detached, so focus, hover and a click or drag in progress survive a refresh.
+    static keyed(parent, make) {
+        let rows = new Map();
+        return (items, ...extra) => {
+            const next = new Map(items.map(item => [item.id, rows.get(item.id) || make(item)]));
+            rows.forEach((row, id) => { if (!next.has(id)) row.node.remove(); });
+            items.forEach((item, i) => {
+                const row = next.get(item.id);
+                row.update(item, ...extra);
+                if (parent.children[i] !== row.node) parent.insertBefore(row.node, parent.children[i] || null);
+            });
+            rows = next;
+        };
+    }
+
+    // Pointer drag on `handle`. onStart(e) returns the move handler, or nothing to ignore the press.
+    static onDrag(handle, onStart, onEnd) {
+        handle.addEventListener('pointerdown', e => {
+            const onMove = e.button === 0 && onStart(e);
+            if (!onMove) return;
+            e.preventDefault();
+            handle.setPointerCapture(e.pointerId);
+            handle.addEventListener('pointermove', onMove);
+            handle.addEventListener('lostpointercapture', () => { handle.removeEventListener('pointermove', onMove); onEnd?.(); }, { once: true });
+        });
+    }
+
+    // ---------- Drag to reorder ----------
+
+    // Drag-to-reorder for the `item` children of `container` (tabs: axis 'x', side sections: axis 'y').
+    // The item stays in place as a ghost, a copy follows the pointer, a marker shows the drop slot.
+    // onMove(from, to) fires on release with indices among the visible items; Esc cancels.
+    static makeSortable(container, { item, handle = item, axis = 'x', onMove }) {
+        const [start, end, size, client] = axis === 'x' ? ['left', 'right', 'width', 'clientX'] : ['top', 'bottom', 'height', 'clientY'];
+        const items = () => [...container.querySelectorAll(item)].filter(el => el.offsetParent);
+        let justDragged = false;
+
+        container.addEventListener('pointerdown', down => {
+            const el = down.target.closest(handle)?.closest(item);
+            if (!el || down.button !== 0 || down.target.closest('button, input, select, label')) return;
+            const press = new AbortController();              // the listeners below live only while the button is down
+            let clone, marker, grab, from, to;
+
+            const move = e => {
+                const list = items();
+                from = list.indexOf(el);
+                if (from < 0) return finish(false);
+                if (!clone) {
+                    if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 5) return;       // a plain click stays a click
+                    const r = el.getBoundingClientRect();
+                    grab = down[client] - r[start];
+                    clone = el.cloneNode(true);
+                    clone.classList.add('drag-clone');
+                    Object.assign(clone.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
+                    marker = this.createNode('div', { className: 'drop-marker ' + axis,
+                        style: axis === 'x' ? { top: r.top + 'px', height: r.height + 'px' } : { left: r.left + 'px', width: r.width + 'px' } });
+                    el.classList.add('drag-ghost');
+                    document.body.append(clone, marker);
+                }
+                const pos = e[client] - grab, center = pos + clone.getBoundingClientRect()[size] / 2;
+                const rects = list.map(x => x.getBoundingClientRect());
+                // slot = index to insert before; it changes when the copy's centre crosses the near border of another item
+                let slot = from;
+                for (let k = 0; k < from; k++) if (center < rects[k][end]) { slot = k; break; }
+                if (slot === from) for (let k = list.length - 1; k > from; k--) if (center > rects[k][start]) { slot = k + 1; break; }
+                const before = rects[slot - 1], after = rects[slot];
+                to = slot > from ? slot - 1 : slot;
+                clone.style[start] = pos + 'px';
+                marker.hidden = to === from;
+                marker.style[start] = (before && after ? (before[end] + after[start]) / 2 : after ? after[start] : before[end]) + 'px';
+            };
+            const finish = commit => {
+                press.abort();
+                if (!clone) return;
+                clone.remove();
+                marker.remove();
+                el.classList.remove('drag-ghost');
+                justDragged = true;
+                setTimeout(() => { justDragged = false; });
+                if (commit && from >= 0 && to !== from) onMove(from, to);
+            };
+            const listen = (target, type, fn) => target.addEventListener(type, fn, { signal: press.signal });
+            listen(document, 'pointermove', move);
+            listen(document, 'pointerup', () => finish(true));
+            listen(document, 'pointercancel', () => finish(false));
+            listen(document, 'keydown', e => { if (e.key === 'Escape') finish(false); });
+            listen(window, 'blur', () => finish(false));
+        });
+        container.addEventListener('click', e => { if (justDragged) e.stopPropagation(); }, true);     // swallow the click that ends a drag
+    }
+
+    // ---------- Menus ----------
+
+    // Popup menu at (x, y). items: [{ title, key, checked, disabled, run }], '-' is a separator.
+    // One menu is open at a time; it closes on a press outside, Esc or window blur.
+    static showMenu(items, x, y, owner = null) {
+        this.closeMenu();
+        const open = new AbortController(), { signal } = open;
+        const node = this.createNode('div', { className: 'menu', on: { mousedown: e => e.preventDefault() } },      // keep the focus where it is
+            items.map(item => item === '-' ? this.createNode('hr') : this.createNode('div', {
+                className: 'menu-item' + (item.disabled ? ' disabled' : ''),
+                on: { click: () => { this.closeMenu(); item.run(); } },
+            },
+                this.createNode('span', { className: 'menu-check' }, item.checked && '✓'),
+                this.createNode('span', { className: 'menu-title' }, item.title),
+                this.createNode('span', { className: 'menu-key' }, item.key))));
+        document.body.append(node);
+        node.style.left = clamp(x, 0, innerWidth - node.offsetWidth - 4) + 'px';
+        node.style.top = clamp(y, 0, innerHeight - node.offsetHeight - 4) + 'px';
+        owner?.classList.add('open');
+        document.addEventListener('pointerdown', e => { if (!e.target.closest('.menu, .menubar-item')) this.closeMenu(); }, { signal });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeMenu(); }, { signal });
+        window.addEventListener('blur', () => this.closeMenu(), { signal });
+        this.menu = { node, owner, open };
+    }
+
+    static closeMenu() {
+        if (!this.menu) return;
+        this.menu.open.abort();
+        this.menu.node.remove();
+        this.menu.owner?.classList.remove('open');
+        this.menu = null;
+    }
+
+    // Menu bar. menus: { Title: items }. resolve(items) runs on every open, so checks and disabled states are always fresh.
+    static createMenuBar({ menus, resolve = items => items }) {
+        const info = this.createNode('span', { className: 'menubar-info' });
+        const node = this.createNode('div', { className: 'menubar' }, Object.entries(menus).map(([title, items]) => {
+            const open = () => { const r = top.getBoundingClientRect(); this.showMenu(resolve(items), r.left, r.bottom + 1, top); };
+            const top = this.createNode('div', { className: 'menubar-item', on: {
+                mousedown: e => { e.preventDefault(); if (this.menu?.owner === top) this.closeMenu(); else open(); },
+                mouseenter: () => { if (this.menu?.owner && this.menu.owner !== top) open(); },      // slide from one open menu to the next
+            } }, title);
+            return top;
+        }), info);
+        return { node, setInfo: text => { this.setText(info, text); info.title = text; } };     // selectable, full text in the tooltip
+    }
+
+    // ---------- Shell ----------
+
+    // Tab strip. update(tabs, activeId) with tabs: [{ id, title, count }]; count: a badge (0 hides it). Press selects.
+    static createTabs({ onSelect }) {
+        const node = this.createNode('div', { className: 'tabs' });
+        const sync = this.keyed(node, ({ id }) => {
+            const title = this.createNode('span', { className: 'tab-title' }), count = this.createNode('span', { className: 'tab-count' });
+            const tab = this.createNode('div', { className: 'tab', on: { mousedown: e => { e.preventDefault(); if (e.button === 0) onSelect(id); } } }, title, count);
+            return { node: tab, update: (item, activeId) => {
+                tab.classList.toggle('active', id === activeId);
+                this.setText(title, item.title);
+                this.setText(count, item.count || '');
+                count.hidden = !item.count;
+            } };
+        });
+        return { node, update: (tabs, activeId) => sync(tabs, activeId) };
+    }
+
+    // Toolbar of big icon buttons. items: [{ id, title, tip, icon, onClick(event) } | '|' | { spacer: true }];
+    // icon: a micro-DSL drawing (see drawIcon) in a 24x24 box centred on 0,0, stroked in `color`.
+    // update({ id: { disabled, checked, badge } }): checked shows it pressed, badge is a number on its corner ('' or 0 hides it).
+    static createToolbar(items, color = '#3d8bfd') {
+        const tools = {};
+        const node = this.createNode('div', { className: 'toolbar' }, items.map(item => {
+            if (item === '|') return this.createNode('span', { className: 'toolbar-sep' });
+            if (item.spacer) return this.createNode('span', { className: 'toolbar-spacer' });
+            const badge = this.createNode('span', { className: 'tool-badge', hidden: true });
+            const button = this.createNode('button', { type: 'button', className: 'tool', dataset: { id: item.id }, title: item.tip || item.title, on: {
+                mousedown: e => e.preventDefault(),         // keep the focus where it is
+                click: e => item.onClick(e),
+            } }, this.createIconCanvas({ width: 24, height: 24, source: `s:${color}; w:1.7; ${item.icon}` }), item.title, badge);
+            tools[item.id] = { button, badge };
+            return button;
+        }));
+        return {
+            node,
+            update: values => Object.entries(values).forEach(([id, { disabled = false, checked = false, badge = '' }]) => {
+                const { button, badge: corner } = tools[id];
+                button.disabled = disabled;
+                button.classList.toggle('on', !!checked);
+                corner.hidden = !badge;
+                this.setText(corner, badge || '');
+            }),
+            setVisible: visible => { node.hidden = !visible; },
+        };
+    }
+
+    // Bar across the top of an area: a message and buttons, for a state the user should act on.
+    // buttons: createButton options. show(text), show('') hides it.
+    static createBanner({ buttons = [] }) {
+        const text = this.createNode('span');
+        const node = this.createNode('div', { className: 'banner', hidden: true }, text, buttons.map(b => this.createButton({ small: true, ...b })));
+        return { node, show: message => { this.setText(text, message); node.hidden = !message; } };
+    }
+
+    // Side panel: a column of sections (createSection, each with an id). Click a title to collapse, drag a title to reorder,
+    // drag the inner edge to resize. edge: 'right' | 'left' - the side of the main area it sits on; setEdge() moves it.
+    // layout: { width, order: [ids], collapsed: [ids] } - pass the saved one in, onLayout reports every change.
+    static createSidePanel({ sections, layout = {}, edge = 'right', onLayout }) {
+        const rank = s => { const i = (layout.order || []).indexOf(s.id); return i < 0 ? sections.length : i; };
+        const list = this.createNode('div', { className: 'side-sections' }, [...sections].sort((a, b) => rank(a) - rank(b)));
+        const resizer = this.createNode('div', { className: 'side-resizer' });
+        const node = this.createNode('aside', { className: 'side', style: { width: (layout.width || 290) + 'px' } }, resizer, list);
+        const setEdge = side => { edge = side; node.classList.toggle('left', side === 'left'); };
+        setEdge(edge);
+        sections.forEach(s => s.node.classList.toggle('collapsed', (layout.collapsed || []).includes(s.id)));
+        const report = () => onLayout?.({
+            width: parseInt(node.style.width),             // not offsetWidth: on a phone the panel covers the page
+            order: [...list.children].map(s => s.dataset.id),
+            collapsed: [...list.querySelectorAll('.collapsed')].map(s => s.dataset.id),
+        });
+
+        list.addEventListener('click', e => {
+            const title = e.target.closest('h4');
+            if (!title || e.target.closest('button, input, label')) return;
+            title.parentNode.classList.toggle('collapsed');
+            report();
+        });
+        this.makeSortable(list, { item: '.section', handle: 'h4', axis: 'y', onMove: (from, to) => {
+            const visible = [...list.children].filter(s => s.offsetParent), moved = visible.splice(from, 1)[0];
+            list.insertBefore(moved, visible[to] || null);
+            report();
+        } });
+        this.onDrag(resizer, e => {
+            const dir = edge === 'left' ? 1 : -1, base = node.offsetWidth - dir * e.clientX;
+            return ev => { node.style.width = clamp(base + dir * ev.clientX, 200, 600) + 'px'; };
+        }, report);
+        return { node, setEdge, setVisible: visible => { node.hidden = !visible; } };
+    }
+
+    // Status bar. items: [{ id, title, onClick } | { spacer: true }]; an item with onClick is a button. set({ id: text }).
+    static createStatusBar(items) {
+        const cells = {};
+        const node = this.createNode('div', { className: 'status' }, items.map(item => item.spacer
+            ? this.createNode('span', { className: 'status-spacer' })
+            : (cells[item.id] = this.createNode(item.onClick ? 'button' : 'span', { title: item.title, on: { click: () => item.onClick?.() } }))));
+        return {
+            node,
+            set: values => Object.entries(values).forEach(([id, text]) => this.setText(cells[id], text)),
+            setVisible: visible => { node.hidden = !visible; },
+        };
+    }
+
+    // Two panes with a draggable border between them. axis 'x': side by side, 'y': one above the other.
+    // The `fixed` pane ('first' | 'second') keeps `size` px, the other one takes the rest; onResize(size) after a drag.
+    // setFixedVisible(false) hides the fixed pane and the border (a panel that can be switched off).
+    static createSplit({ axis = 'x', first, second, fixed = 'first', size = 300, min = 60, onResize }) {
+        const a = this.createNode('div', { className: 'pane' }, first), b = this.createNode('div', { className: 'pane' }, second);
+        const [pinned, free] = fixed === 'first' ? [a, b] : [b, a];
+        const prop = axis === 'x' ? 'width' : 'height', client = axis === 'x' ? 'clientX' : 'clientY';
+        const handle = this.createNode('div', { className: 'split-handle' });
+        const node = this.createNode('div', { className: 'split ' + axis }, a, handle, b);
+        let current;
+        const setSize = px => { current = px; pinned.style[prop] = px + 'px'; };
+        free.classList.add('flex');
+        pinned.style[axis === 'x' ? 'maxWidth' : 'maxHeight'] = `calc(100% - ${min}px)`;       // a small window keeps the other pane
+        setSize(size);
+        this.onDrag(handle, e => {
+            const start = e[client], base = pinned.getBoundingClientRect()[prop], dir = fixed === 'first' ? 1 : -1;
+            const total = node.getBoundingClientRect()[prop];
+            handle.classList.add('drag');
+            return ev => setSize(Math.round(clamp(base + dir * (ev[client] - start), min, total - min)));
+        }, () => { handle.classList.remove('drag'); onResize?.(current); });
+        return {
+            node,
+            setSize: px => { if (px !== current) setSize(px); },
+            setFixedVisible: visible => { pinned.hidden = handle.hidden = !visible; },
+        };
+    }
+
+    // ---------- Windows (SHARED) ----------
+
+    static topZ = 2000;      // z-index of the window that was raised last
+
+    // Draggable window on top of <dialog>. It is created closed: show() opens it, and on an open window only raises and
+    // focuses it - so a window kept in a variable cannot be opened twice.
+    // modal (default) blocks the page behind it and traps the focus; modal: false leaves the page usable.
+    // buttons: [{ label, primary, keep, run }]; a click closes the window unless `keep` is set or run() resolves to false.
+    // Enter presses the primary button, Esc closes. at: where it opens until the user moves it - 'center' or 'top-right' of
+    // the page, or a component (a node): the top right corner of that area.
+    static createWindow({ title, content = [], buttons = [{ label: 'Close', primary: true }], modal = true, at = 'center', onClose }) {
+        const body = this.createNode('div', { className: 'window-body' }, content);
+        const footer = this.createNode('div', { className: 'window-footer' }, buttons.map(b => this.createButton({
+            label: b.label, kind: b.primary ? 'primary' : '',
+            onClick: async () => { if (await b.run?.() !== false && !b.keep) close(); },
+        })));
+        const titleBar = this.createNode('div', { className: 'window-title' },
+            this.createNode('span', {}, title),
+            this.createNode('button', { className: 'window-close', title: 'Close', on: { click: () => close() } }, '✕'));
+        const node = this.createNode('dialog', { className: 'window', on: {
+            pointerdown: () => raise(),
+            cancel: e => { e.preventDefault(); close(); },        // the browser's own Esc handling of a modal dialog
+            keydown: e => {
+                if (e.key === 'Escape') close();
+                else if (e.key === 'Enter' && !e.target.closest('textarea, button')) footer.querySelector('.primary')?.click();
+                else return;
+                e.preventDefault();
+            },
+        } }, titleBar, body, footer);
+
+        let moved = false;
+        const moveTo = (x, y) => { node.style.left = clamp(x, 0, innerWidth - 60) + 'px'; node.style.top = clamp(y, 0, innerHeight - 40) + 'px'; };
+        const raise = () => { if (+node.style.zIndex !== this.topZ) node.style.zIndex = ++this.topZ; };
+        const show = () => {
+            if (!node.open) {
+                document.body.append(node);
+                if (modal) node.showModal(); else node.show();
+                if (moved) moveTo(node.offsetLeft, node.offsetTop);         // reopened: where the user left it
+                else if (at === 'center') moveTo((innerWidth - node.offsetWidth) / 2, Math.max(20, (innerHeight - node.offsetHeight) / 3));
+                else {
+                    const area = at === 'top-right' ? { right: innerWidth, top: 44 } : (at.node || at).getBoundingClientRect();
+                    moveTo(area.right - node.offsetWidth - 24, area.top + 12);
+                }
+            }
+            raise();
+            const field = body.querySelector('input, select, textarea') || footer.querySelector('.primary');
+            field?.focus();
+            field?.select?.();
+            return win;
+        };
+        const close = () => {
+            if (!node.open) return;
+            node.close();             // the dialog hands the focus back to where it came from
+            node.remove();
+            onClose?.();
+        };
+        this.onDrag(titleBar, e => {
+            if (e.target.closest('button')) return;
+            const dx = e.clientX - node.offsetLeft, dy = e.clientY - node.offsetTop;
+            return ev => { moved = true; moveTo(ev.clientX - dx, ev.clientY - dy); };
+        });
+        const win = { node, show, close, isOpen: () => node.open };
+        return win;
+    }
+
+    // Modal question; resolves to true when the user confirms.
+    static confirm(message, okLabel = 'OK') {
+        return new Promise(resolve => this.createWindow({
+            title: 'Confirm', content: this.createNode('p', {}, message), onClose: () => resolve(false),
+            buttons: [{ label: okLabel, primary: true, run: () => resolve(true) }, { label: 'Cancel' }],
+        }).show());
+    }
+
+    // Window with a read-only monospace text: command output, error details, a data dump.
+    static showText(title, text) {
+        return this.createWindow({ title, content: this.createNode('pre', { className: 'output' }, text || '(empty)') }).show();
+    }
+
+    static toast(message) {
+        const node = this.toastNode ||= document.body.appendChild(this.createNode('div', { className: 'toast', popover: 'manual' }));
+        node.textContent = message;
+        node.togglePopover?.(false);
+        node.togglePopover?.(true);       // (re)enter the top layer, so the toast is above an open modal window too
+        node.classList.add('show');
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => node.classList.remove('show'), 2600);
+    }
+
+    // ---------- Sections and read-outs (SHARED) ----------
+
+    // Titled block. `actions` (buttons, badges) sit at the right end of the title row.
+    static createSection({ id, title, actions = [], content = [], className = '' }) {
+        const heading = this.createNode('span', { className: 'section-title' }, title);
+        const node = this.createNode('section', { className: ('section ' + className).trim(), dataset: id && { id } },
+            this.createNode('h4', {}, heading, this.createNode('span', { className: 'section-actions' }, actions)), content);
+        return {
+            node, id,
+            append: component => node.append(component.node || component),
+            setTitle: text => this.setText(heading, text),
+            setVisible: visible => { node.hidden = !visible; },
+        };
+    }
+
+    // Key / value read-outs. update(rows) with rows: [[key, value]]; values are right-aligned with fixed-width digits.
+    static createReadouts({ label, rows = [] } = {}) {
+        const node = this.createNode('table', { className: 'readouts' });
+        const sync = this.keyed(node, ({ id }) => {
+            const value = this.createNode('td');
+            return { node: this.createNode('tr', {}, this.createNode('td', {}, id), value), update: row => this.setText(value, row.value) };
+        });
+        const update = rows => sync(rows.map(([id, value]) => ({ id, value })));
+        update(rows);
+        return { node, label, update };
+    }
+
+    // ---------- Lists ----------
+
+    // Rows of a list. update(items, selectedId): every item needs a stable `id`. render(item) -> { title, detail, color,
+    // tooltip }. A press calls onSelect(item).
+    static createList({ emptyText = '', render = item => item, onSelect }) {
+        const empty = this.createNode('div', { className: 'hint' }, emptyText);
+        const node = this.createNode('div', { className: 'list' }, empty);
+        const sync = this.keyed(node, first => {
+            let item = first;
+            const dot = this.createNode('i', { className: 'dot' });
+            const title = this.createNode('span', { className: 'list-title' }), detail = this.createNode('span', { className: 'list-detail' });
+            const row = this.createNode('div', { className: 'list-item', on: { mousedown: e => { if (e.button === 0) onSelect?.(item); } } }, dot, title, detail);
+            return { node: row, update: (next, selectedId) => {
+                item = next;
+                const view = render(item);
+                row.classList.toggle('selected', item.id === selectedId);
+                row.title = view.tooltip || view.title;
+                this.setText(title, view.title);
+                this.setText(detail, view.detail);
+                dot.hidden = !view.color;
+                dot.style.background = view.color || '';
+            } };
+        });
+        return { node, update: (items, selectedId) => { sync(items, selectedId); empty.hidden = items.length > 0; } };
+    }
+
+    // ---------- Form controls (SHARED) ----------
+    // Controls return { node, label, input, getValue, setValue, setDisabled }. `node` is the bare control - the label is laid
+    // out by createForm - so a control fits a form, a toolbar or a table cell alike. `input` is the element a click on the
+    // label focuses. A control fires a bubbling `input` event when the user changes its value (see notify); setValue() is
+    // silent, so pushing the state into the controls never loops back.
+
+    static control(node, label, input, prop = 'value') {
+        return {
+            node, label, input,
+            getValue: () => input[prop],
+            setValue: v => { if (input[prop] !== v) input[prop] = v; },       // an unchanged value keeps the caret in place
+            setDisabled: d => { input.disabled = d; },
+        };
+    }
+
+    // kind: '' | 'primary' | 'success' | 'danger' | 'icon'; small: a compact button for table rows and title bars.
+    static createButton({ label, title, kind = '', small = false, onClick }) {
+        const className = kind === 'icon' ? 'icon-button' : ['button', kind, small && 'small'].filter(Boolean).join(' ');
+        const node = this.createNode('button', { type: 'button', className, title, on: { click: e => onClick?.(e) } }, label);
+        return { node, setLabel: text => this.setText(node, text), setDisabled: d => { node.disabled = d; } };
+    }
+
+    static createTextInput({ label, value = '', placeholder = '', onChange }) {
+        const input = this.createNode('input', { type: 'text', value, placeholder, spellcheck: false, on: { input: () => onChange?.(input.value) } });
+        return this.control(input, label, input);
+    }
+
+    // options: ['value', ...] or [['value', 'Text'], ...]
+    static createSelect({ label, options = [], value, onChange }) {
+        const select = this.createNode('select', { on: { change: () => onChange?.(select.value) } },
+            options.map(o => { const [val, text = val] = [].concat(o); return this.createNode('option', { value: val }, text); }));
+        if (value !== undefined) select.value = value;
+        return this.control(select, label, select);
+    }
+
+    // The text sits next to the box: no label, so a form gives the checkbox the whole row.
+    static createCheckbox({ label, value = false, onChange }) {
+        const input = this.createNode('input', { type: 'checkbox', checked: value, on: { change: () => onChange?.(input.checked) } });
+        return this.control(this.createNode('label', { className: 'check' }, input, label), '', input, 'checked');
+    }
+
+    // Range slider with a read-out of format(value); editable: true shows a number field instead, to type an exact value.
+    static createSlider({ label, min = 0, max = 100, step = 1, value = min, format = String, editable = false, onChange }) {
+        const range = this.createNode('input', { type: 'range', min, max, step, value });
+        const readout = editable ? this.createNode('input', { type: 'number', min, max, step }) : this.createNode('span', { className: 'readout' });
+        const show = () => {
+            if (!editable) this.setText(readout, format(+range.value));
+            else if (readout.value !== range.value) readout.value = range.value;
+        };
+        range.addEventListener('input', () => { show(); onChange?.(+range.value); });
+        if (editable) {
+            readout.addEventListener('input', () => { if (readout.value === '') return; range.value = readout.value; onChange?.(+range.value); });
+            readout.addEventListener('change', show);         // out of range or empty: show the value the slider took
+        }
+        show();
+        return {
+            node: this.createNode('div', { className: 'slider' }, range, readout), label, input: editable ? readout : range,
+            getValue: () => +range.value,
+            setValue: v => { range.value = v; show(); },
+            setDisabled: d => { range.disabled = readout.disabled = d; },
+        };
+    }
+
+    // Form: a row per field (label | control), or the fields side by side with the label on top (columns: true).
+    // fields: { name: control }; any other component with { node, label } (buttons, read-outs) is only laid out.
+    // A field without a label (checkbox, note) takes the whole row, from the left edge.
+    // getValue() / setValue() / setDisabled() cover the controls; onChange(values) fires on every edit.
+    // A form is a control itself, so it can be a field of another form.
+    static createForm({ label, fields, note, columns = false, onChange }) {
+        const all = Object.entries(fields), controls = all.filter(([, c]) => c.getValue);
+        const getValue = () => Object.fromEntries(controls.map(([name, c]) => [name, c.getValue()]));
+        const node = this.createNode('div', { className: columns ? 'form columns' : 'form', on: { input: () => onChange?.(getValue()) } },
+            all.map(([, c]) => {
+                if (!c.label) return this.createNode('div', { className: 'field wide' }, c.node);     // checkbox, note: the whole row
+                if (c.input) c.input.id ||= 'field-' + ++this.uid;          // a click on the label focuses the control
+                return this.createNode('div', { className: 'field' }, this.createNode('label', { htmlFor: c.input?.id }, c.label), c.node);
+            }),
+            note && this.createNode('div', { className: 'form-note' }, note));
+        return {
+            node, label, getValue,
+            setValue: values => controls.forEach(([name, c]) => { if (name in values) c.setValue(values[name]); }),
+            setDisabled: d => controls.forEach(([, c]) => c.setDisabled(d)),
+        };
+    }
+
+    // ---------- More controls ----------
+
+    static createPasswordInput({ label }) {
+        const input = this.createNode('input', { type: 'password', autocomplete: 'current-password' });
+        return this.control(input, label, input);
+    }
+
+    // ---------- Tables (SHARED) ----------
+
+    // Table whose rows can be picked. columns: [{ key, title, width, align, cell(row) }]; cell returns a text or
+    // { text, className, title, dot (a .state class), arrow (true = open, false = closed), tags: [text], bar (0..1),
+    // level ('' | 'warn' | 'high'), links: [{ text, href }] }; a column with actions: [{ label, title, kind, run(row) }]
+    // instead of a cell holds small buttons. update(rows, { selected: [ids], sort: { key, desc }, widths }): rows need a
+    // stable `id`; a row with group: true is a group header. checks: true adds a checkbox column bound to `selected`.
+    // Press: onSelect(row, event) (the event tells Ctrl / Shift); double click onOpen(row); right click
+    // onContext(row, x, y, texts); the arrow of a group onToggle(row); a column title onSort(key); a checkbox
+    // onCheck(ids, checked) (the header one: all rows). texts = { cell, row, table } is for "Copy" menu items: the cell under
+    // the pointer, its row, all rows with the titles (tabs between the cells). selectText: true lets the mouse select the
+    // text of the cells, for a table whose rows are not picked.
+    // Widths ('90px' or '20%'): one column, the first without a width, takes what the others leave, so the table fills the
+    // window; when that is under 160 px the table scrolls sideways. A column with wide: true is left out on a narrow
+    // screen (UI.narrow). With onResize the borders between the titles can be dragged, which trades width between the two
+    // columns, and a double click fits them to their content. onResize(widths) gives { key: px } of the columns set so far
+    // (for the stretching one: its least width); the app keeps it for update().
+    static createTable({ columns, checks = false, selectText = false, emptyText = '', onSelect, onOpen, onContext, onToggle, onSort, onCheck, onResize }) {
+        let rows = [], widths = {}, held = null, narrow;       // held: the widths when a drag started; narrow: the layout of setWidths
+        const flex = columns.find(c => !c.width) || columns[columns.length - 1];
+        const viewOf = (c, row) => { const view = c.cell(row); return view != null && typeof view === 'object' ? view : { text: view ?? '' }; };
+        const textOf = (c, row) => { const { text = '', links } = viewOf(c, row); return links ? links.map(l => l.text).join(' ') : String(text); };
+        const lineOf = row => columns.filter(c => c.cell).map(c => textOf(c, row)).join('\t');
+        // The border between the columns i and i + 1.
+        const resizer = i => {
+            const set = (k, width) => setWidths({ ...widths, [columns[k].key]: Math.round(width) });
+            const handle = this.createNode('span', { className: 'col-resizer', on: { click: e => e.stopPropagation(), dblclick: () => {
+                const left = node.scrollLeft;                        // the measuring may cut it
+                table.classList.add('measure');
+                const natural = head.map(th => Math.ceil(th.getBoundingClientRect().width));
+                table.classList.remove('measure');
+                [i, i + 1].forEach(k => { if (columns[k] !== flex) set(k, clamp(natural[k], 40, 600)); });
+                node.scrollLeft = left;
+                onResize(widths);
+            } } });
+            this.onDrag(handle, e => {
+                const [a, b] = [head[i].offsetWidth, head[i + 1].offsetWidth], scrolls = table.offsetWidth > node.clientWidth;
+                held = widths;
+                handle.classList.add('drag');
+                return ev => {
+                    const d = clamp(ev.clientX - e.clientX, Math.min(0, 40 - a), Math.max(0, b - 40));
+                    if (!d && widths === held) return;                       // a click only: the widths stay as they are
+                    [[i, a + d], [i + 1, b - d]].forEach(([k, width]) =>          // the stretching column has a least width only
+                        set(k, columns[k] !== flex || scrolls ? width : Math.min(width, widths[flex.key] || 160)));
+                };
+            }, () => {
+                handle.classList.remove('drag');
+                if (widths !== held) onResize(widths);
+                held = null;
+            });
+            return handle;
+        };
+        const all = checks && this.createNode('input', { type: 'checkbox',
+            on: { change: () => onCheck?.(rows.filter(r => !r.group).map(r => r.id), all.checked) } });
+        const mark = c => ({ style: { textAlign: c.align || '' }, dataset: c.wide ? { wide: '' } : {} });
+        const head = columns.map((c, i) => this.createNode('th', { ...mark(c), on: { click: () => c.cell && onSort?.(c.key) } },
+            c.title, onResize && i < columns.length - 1 && resizer(i)));
+        const body = this.createNode('tbody');
+        const empty = this.createNode('div', { className: 'hint table-empty' }, emptyText);
+        const table = this.createNode('table', { className: 'grid' + (onSort ? ' sortable' : '') + (selectText ? ' select-text' : '') },
+            this.createNode('thead', {}, this.createNode('tr', {}, all && this.createNode('th', { className: 'check-cell' }, all), head)), body);
+        const node = this.createNode('div', { className: 'table-wrap' }, table, empty);
+
+        // The least width of the table: (pixels, with those of the stretching column) / (1 - the share of the % columns).
+        const setWidths = next => {
+            widths = next;
+            narrow = this.narrow.matches;
+            let px = checks ? 32 : 0, share = 0;
+            columns.forEach((c, i) => {
+                if (c.wide && narrow) return;
+                const width = widths[c.key] ? widths[c.key] + 'px' : c !== flex && c.width || '160px';
+                head[i].style.width = c === flex ? '' : width;
+                if (width.endsWith('%')) share += parseFloat(width) / 100; else px += parseInt(width);
+            });
+            table.style.minWidth = Math.round(px / (1 - share)) + 'px';
+        };
+        setWidths(widths);
+        const sync = this.keyed(body, first => {
+            let row = first;
+            const sigs = [];
+            const box = checks && this.createNode('input', { type: 'checkbox', on: { change: () => onCheck?.([row.id], box.checked) } });
+            const cells = columns.map(c => this.createNode('td', mark(c), c.actions?.map(a =>
+                this.createButton({ label: a.label, title: a.title, kind: a.kind, small: true, onClick: () => a.run(row) }))));
+            const tr = this.createNode('tr', { on: {
+                mousedown: e => {
+                    if (e.button !== 0 || e.target.closest('input, a, button')) return;
+                    if (e.target.closest('.arrow')) return onToggle?.(row);
+                    if (!selectText && (e.shiftKey || e.metaKey || e.ctrlKey)) e.preventDefault();         // no text selection on a range pick
+                    onSelect?.(row, e);
+                },
+                dblclick: e => { if (!e.target.closest('input, a, button, .arrow')) onOpen?.(row); },
+                contextmenu: e => {
+                    e.preventDefault();
+                    const c = columns[cells.indexOf(e.target.closest('td'))], titles = columns.filter(c => c.cell).map(c => c.title).join('\t');
+                    onContext?.(row, e.clientX, e.clientY, { cell: c?.cell ? textOf(c, row) : '', row: lineOf(row), table: [titles, ...rows.map(lineOf)].join('\n') });
+                },
+            } }, box && this.createNode('td', { className: 'check-cell' }, box), cells);
+            return { node: tr, update: (next, picked) => {
+                row = next;
+                tr.dataset.id = row.id;
+                tr.classList.toggle('group', !!row.group);
+                tr.classList.toggle('selected', picked.has(row.id));
+                if (box) box.checked = picked.has(row.id);
+                columns.forEach((c, i) => {
+                    if (!c.cell) return;
+                    const view = viewOf(c, row), sig = JSON.stringify(view);
+                    if (sig === sigs[i]) return;           // unchanged since the last refresh: leave the DOM alone
+                    sigs[i] = sig;
+                    this.fillCell(cells[i], view);
+                });
+            } };
+        });
+        return {
+            node,
+            update: (next, { selected = [], sort = {}, widths: saved = {} } = {}) => {
+                rows = next;
+                if (!held && (JSON.stringify(saved) !== JSON.stringify(widths) || narrow !== this.narrow.matches)) setWidths(saved);
+                const picked = new Set(selected);
+                sync(rows, picked);
+                empty.hidden = rows.length > 0;
+                head.forEach((th, i) => { th.classList.toggle('sorted', columns[i].key === sort.key); th.classList.toggle('desc', !!sort.desc); });
+                if (all) {
+                    const own = rows.filter(r => !r.group);
+                    all.checked = own.length > 0 && own.every(r => picked.has(r.id));
+                    all.indeterminate = !all.checked && own.some(r => picked.has(r.id));
+                }
+            },
+        };
+    }
+
+    // Content of a table cell (see createTable).
+    static fillCell(td, { text = '', className = '', title, dot, arrow, tags = [], bar, level = '', links }) {
+        td.className = className;
+        td.title = title ?? (links ? '' : String(text));
+        td.replaceChildren(...this.createNode('div', {},           // createNode drops the empty parts
+            arrow != null && this.createNode('span', { className: 'arrow' }, arrow ? '▾' : '▸'),
+            dot && this.createNode('i', { className: 'state ' + dot }),
+            links ? links.map(l => l.href ? this.createNode('a', { className: 'link', href: l.href, target: '_blank', rel: 'noopener noreferrer' }, l.text)
+                : this.createNode('span', { className: 'link' }, l.text)) : String(text),
+            tags.map(t => this.createNode('span', { className: 'tag' }, t)),
+            bar != null && this.createNode('span', { className: ('meter ' + level).trim() }, this.createNode('i', { style: { width: clamp(bar, 0, 1) * 100 + '%' } }))).childNodes);
+    }
+
+    // ---------- Charts ----------
+
+    // Time chart of one or more series. update(points, { from, to, max, live }): points [[time, v1, v2, ...]] in seconds,
+    // series[i] draws column i + 1; from..to is the visible time range; max the top of the scale (else from the data).
+    // A gap of more than `gap` seconds breaks the line. The legend shows the values under the pointer, else the
+    // last ones while live (default true): the last point of something that has stopped is not a current value.
+    static createChart({ title, series, format = String, height = 90, gap = 10 }) {
+        const values = series.map(() => this.createNode('b'));
+        const legend = this.createNode('div', { className: 'chart-legend' }, title && this.createNode('span', { className: 'chart-title' }, title),
+            series.map((s, i) => this.createNode('span', {}, this.createNode('i', { style: { background: s.color } }), s.label, ' ', values[i])));
+        const canvas = this.createNode('canvas', { className: 'chart', style: { height: height + 'px' } });
+        let data = { points: [], from: 0, to: 1, max: 1, live: true }, hover = null;
+
+        const draw = () => {
+            const dpr = devicePixelRatio || 1, w = canvas.clientWidth, h = height;
+            const at = hover || (data.live && data.points[data.points.length - 1]);
+            values.forEach((b, i) => this.setText(b, at?.[i + 1] != null ? format(at[i + 1]) : '–'));
+            if (!w) return;                                    // hidden: drawn again when it shows (ResizeObserver)
+            if (canvas.width !== Math.round(w * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+            const ctx = canvas.getContext('2d'), css = getComputedStyle(canvas);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+            const { points, from, to, max } = data;
+            const x = t => (t - from) / (to - from || 1) * w, y = v => h - 1 - v / max * (h - 6);
+            ctx.lineWidth = 1;
+            const cssVar = name => css.getPropertyValue(name).trim();
+            ctx.strokeStyle = cssVar('--row-line');
+            ctx.fillStyle = cssVar('--dim');
+            ctx.font = '10px ' + cssVar('--mono');
+            ctx.beginPath();
+            [0.5, 1].forEach(f => { const yy = Math.round(y(max * f)) + .5; ctx.moveTo(0, yy); ctx.lineTo(w, yy); });
+            ctx.stroke();
+            ctx.fillText(format(max), 4, 12);
+            series.forEach((s, i) => {
+                ctx.strokeStyle = ctx.fillStyle = s.color;
+                ctx.lineWidth = 1.5;
+                let run = [];
+                const flush = () => {
+                    if (run.length > 1) {
+                        ctx.beginPath();
+                        run.forEach(([px, py], k) => k ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
+                        ctx.stroke();
+                        if (i === 0) { ctx.lineTo(run[run.length - 1][0], h); ctx.lineTo(run[0][0], h); ctx.globalAlpha = .12; ctx.fill(); ctx.globalAlpha = 1; }
+                    }
+                    run = [];
+                };
+                points.forEach((p, k) => {
+                    if (p[i + 1] == null || (k && p[0] - points[k - 1][0] > gap)) flush();
+                    if (p[i + 1] != null) run.push([x(p[0]), y(Math.min(p[i + 1], max))]);
+                });
+                flush();
+            });
+            if (hover) {
+                ctx.strokeStyle = cssVar('--dim');
+                ctx.beginPath();
+                ctx.moveTo(Math.round(x(hover[0])) + .5, 0);
+                ctx.lineTo(Math.round(x(hover[0])) + .5, h);
+                ctx.stroke();
+            }
+        };
+        canvas.addEventListener('mousemove', e => {
+            const r = canvas.getBoundingClientRect(), t = data.from + (e.clientX - r.left) / r.width * (data.to - data.from);
+            hover = data.points.reduce((best, p) => !best || Math.abs(p[0] - t) < Math.abs(best[0] - t) ? p : best, null);
+            draw();
+        });
+        canvas.addEventListener('mouseleave', () => { hover = null; draw(); });
+        new ResizeObserver(draw).observe(canvas);
+        return {
+            node: this.createNode('div', { className: 'chart-box' }, legend, canvas),
+            update: (points, { from, to, max, live = true } = {}) => {
+                const top = Math.max(0, ...points.flatMap(p => series.map((s, i) => p[i + 1] ?? 0)));
+                data = { points, from: from ?? points[0]?.[0] ?? 0, to: to ?? points[points.length - 1]?.[0] ?? 1, max: max || this.niceMax(top * 1.1), live };
+                draw();
+            },
+        };
+    }
+
+    // The next 1 / 2 / 5 x 10^n at or above v.
+    static niceMax(v) {
+        if (!(v > 0)) return 1;
+        const p = 10 ** Math.floor(Math.log10(v));
+        return [1, 2, 5, 10].map(m => m * p).find(m => m >= v * (1 - 1e-9));
+    }
+
+    // ---------- Icons (SHARED) ----------
+
+    // Canvas with a drawing in the vector micro-DSL (see drawIcon), centred; draw(source, vars) redraws it.
+    static createIconCanvas({ label, source = '', width = 64, height = 64, vars = {} }) {
+        const dpr = devicePixelRatio || 1;
+        const node = this.createNode('canvas', { className: 'canvas', width: width * dpr, height: height * dpr, style: { width: width + 'px' } });
+        const ctx = node.getContext('2d');
+        const draw = (src = source, v = vars) => {
+            source = src;
+            vars = v;
+            ctx.setTransform(dpr, 0, 0, dpr, width * dpr / 2, height * dpr / 2);
+            ctx.clearRect(-width / 2, -height / 2, width, height);
+            this.drawIcon(ctx, source, vars);
+        };
+        draw();
+        return { node, label, draw };
+    }
+
+    // Vector micro-DSL: commands separated by ';', arguments by ','. $name is replaced from vars.
+    // s:color stroke, f:color fill, w:width, cap:, join:, b begin path, z close, m:x,y move, l:x,y,... lines,
+    // rr:x,y,w,h,r rounded rect, a:x,y,r,start,end,ccw arc, q: quadratic, c: bezier, S stroke, F fill.
+    static drawIcon(ctx, str, vars = {}) {
+        ctx.save();
+        Object.assign(ctx, { strokeStyle: '#ddd', fillStyle: '#333', lineWidth: 1.5, lineCap: 'round', lineJoin: 'round' });
+        ctx.beginPath();
+        const resolved = str.replace(/\$([a-zA-Z0-9_]+)/g, (m, k) => vars[k] !== undefined ? vars[k] : m);
+        for (const cmd of resolved.split(';').map(s => s.trim()).filter(Boolean)) {
+            const [op, val] = cmd.split(':');
+            const args = val ? val.split(',').map(v => (v.trim() !== '' && !isNaN(v)) ? +v : v.trim()) : [];
+            switch (op.trim()) {
+                case 's': ctx.strokeStyle = args[0]; break;
+                case 'f': ctx.fillStyle = args[0]; break;
+                case 'w': ctx.lineWidth = args[0]; break;
+                case 'cap': ctx.lineCap = args[0]; break;
+                case 'join': ctx.lineJoin = args[0]; break;
+                case 'b': ctx.beginPath(); break;
+                case 'z': ctx.closePath(); break;
+                case 'm': ctx.moveTo(args[0], args[1]); break;
+                case 'l': for (let j = 0; j < args.length; j += 2) ctx.lineTo(args[j], args[j + 1]); break;
+                case 'rr': { const [x, y, w, h, r = 0] = args; if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); break; }
+                case 'a': ctx.arc(args[0], args[1], args[2], args[3] ?? 0, args[4] ?? Math.PI * 2, !!args[5]); break;
+                case 'q': ctx.quadraticCurveTo(args[0], args[1], args[2], args[3]); break;
+                case 'c': ctx.bezierCurveTo(args[0], args[1], args[2], args[3], args[4], args[5]); break;
+                case 'S': ctx.stroke(); break;
+                case 'F': ctx.fill(); break;
+            }
+        }
+        ctx.restore();
+    }
+
+    // ---------- Environment: theme, keyboard ----------
+
+    // theme: 'dark' | 'light' | 'auto' (follow the system)
+    static setTheme(theme) {
+        const system = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme === 'auto' ? system : theme;
+    }
+
+    static isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+    // The browser's own context menu stays only where text is read or edited (`allow`: a CSS selector) and over
+    // selected text; anywhere else a right click does nothing, as in a desktop app.
+    static limitContextMenu(allow) {
+        document.addEventListener('contextmenu', e => {
+            const selection = getSelection();
+            if (e.defaultPrevented || e.target.closest?.(allow)) return;
+            if (selection && !selection.isCollapsed && selection.containsNode(e.target, true)) return;
+            e.preventDefault();
+        });
+    }
+
+    // Shortcut of a keydown event, e.g. 'mod+shift+s' (mod = ⌘ on macOS, Ctrl elsewhere). Letters and digits do not depend
+    // on the keyboard layout (so 'alt+1' works on macOS too, where Option+1 types '¡').
+    static keyOf(e) {
+        const key = /^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : /^Digit\d$/.test(e.code) ? e.code[5] : (e.key || '').toLowerCase();
+        return ((this.isMac ? e.metaKey : e.ctrlKey) ? 'mod+' : '') + (e.altKey ? 'alt+' : '') + (e.shiftKey ? 'shift+' : '') + key;
+    }
+
+    // 'mod+shift+s' -> '⇧⌘S' on macOS, 'Ctrl+Shift+S' elsewhere.
+    static formatKey(shortcut = '') {
+        const mods = shortcut.split('+'), key = mods.pop();
+        const name = { arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', delete: 'Del' }[key] || key.charAt(0).toUpperCase() + key.slice(1);
+        if (this.isMac) return ['alt', 'shift', 'mod'].filter(m => mods.includes(m)).map(m => ({ alt: '⌥', shift: '⇧', mod: '⌘' })[m]).join('') + name;
+        return [...mods.map(m => ({ mod: 'Ctrl', alt: 'Alt', shift: 'Shift' })[m]), name].filter(Boolean).join('+');
+    }
+}
+
+// --- Docker: app logic as pure functions, no DOM (tested on load) ---
+const UP = new Set(['running', 'paused', 'restarting']);
+const STATE_ORDER = ['running', 'restarting', 'paused', 'created', 'exited', 'dead'];
+
+const Docker = {
+    isUp: c => UP.has(c.state),
+
+    // Sizes on disk, as `docker images` and `docker system df`: powers of 1000.
+    size: n => Docker.units(n, 1000, ['B', 'kB', 'MB', 'GB', 'TB']),
+    // Memory, as `docker stats`: powers of 1024.
+    mem: n => Docker.units(n, 1024, ['B', 'KiB', 'MiB', 'GiB', 'TiB']),
+    rate: n => n == null ? '' : Docker.size(n) + '/s',
+    // A rate in a table cell: '0', '512', '9.1k', '87k', '1.2M' (bytes per second).
+    short(n) {
+        if (n == null) return '';
+        const [div, unit] = n >= 1e9 ? [1e9, 'G'] : n >= 1e6 ? [1e6, 'M'] : n >= 1e3 ? [1e3, 'k'] : [1, ''];
+        const v = n / div;
+        return (unit && v < 9.95 ? v.toFixed(1) : String(Math.round(v))) + unit;
+    },
+    units(n, base, names) {
+        if (n == null || n < 0 || Number.isNaN(n)) return '—';
+        let i = 0;
+        while (n >= base * 0.9995 && i < names.length - 1) { n /= base; i++; }
+        return (i === 0 ? String(Math.round(n)) : n.toFixed(n >= 99.95 ? 0 : n >= 9.995 ? 1 : 2)) + ' ' + names[i];
+    },
+
+    // 1.5 cores used -> '150 %' as docker stats, or '37.5 %' of a 4-core host.
+    cpu(cores, cpus, ofHost) {
+        if (cores == null) return '';
+        const p = ofHost ? cores / cpus * 100 : cores * 100;
+        return (p < 99.95 ? p.toFixed(1) : p.toFixed(0)) + ' %';
+    },
+
+    // seconds -> '45 s', '12 min', '3 h', '5 d', '3 wk', '4 mo', '2 y'
+    duration(s) {
+        s = Math.max(0, Math.round(s));
+        const [, unit, size] = [[60, 's', 1], [3600, 'min', 60], [86400 * 2, 'h', 3600], [86400 * 14, 'd', 86400],
+            [86400 * 61, 'wk', 604800], [86400 * 730, 'mo', 2592000], [Infinity, 'y', 31536000]].find(([limit]) => s < limit);
+        return Math.floor(s / size) + ' ' + unit;
+    },
+    // Unix seconds or an ISO time -> seconds; 0 for none (Docker's zero time is year 1).
+    seconds(t) {
+        const s = typeof t === 'number' ? t : Date.parse(t) / 1000;
+        return s > 1e8 ? s : 0;
+    },
+    ago: (t, now) => Docker.seconds(t) ? Docker.duration(now - Docker.seconds(t)) + ' ago' : '',
+    clock(t, withDate = false) {
+        const d = new Date(Docker.seconds(t) * 1000), two = n => String(n).padStart(2, '0');
+        return (withDate ? `${two(d.getMonth() + 1)}-${two(d.getDate())} ` : '') + `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+    },
+    date: t => Docker.seconds(t) ? new Date(Docker.seconds(t) * 1000).toLocaleString() : '',
+    shortId: id => (id || '').replace(/^sha256:/, '').slice(0, 12),
+
+    health(status) {
+        const m = /\((healthy|unhealthy|health: starting)\)/.exec(status || '');
+        return m ? m[1].replace('health: ', '') : '';
+    },
+    // The dot of a container: its state, or its health when that is bad.
+    stateClass(c) {
+        const health = Docker.health(c.status);
+        return c.state === 'running' && (health === 'unhealthy' || health === 'starting') ? health : c.state;
+    },
+    trouble: c => c.state === 'restarting' || c.state === 'dead' || Docker.health(c.status) === 'unhealthy',
+
+    imageTitle: i => i.tags[0] || (i.repo && i.repo !== '<none>' ? i.repo + ':<none>' : '<none>'),
+
+    // Published ports as links to this host; exposed-only ports as text. At most `max`, then '+n'.
+    ports(c, host, max = 3) {
+        const links = c.ports.map(([inner, outer, type]) => !outer ? { text: `${inner}/${type}` } : {
+            text: outer === inner ? `${outer}${type === 'udp' ? '/udp' : ''}` : `${outer}→${inner}${type === 'udp' ? '/udp' : ''}`,
+            href: type === 'tcp' ? `${outer === 443 ? 'https' : 'http'}://${host}:${outer}/` : '',
+        });
+        const seen = new Set(), unique = links.filter(l => !seen.has(l.text) && seen.add(l.text));
+        return unique.length > max ? [...unique.slice(0, max), { text: `+${unique.length - max}` }] : unique;
+    },
+
+    compare: (a, b) => typeof a === 'string' || typeof b === 'string' ? String(a).localeCompare(String(b)) : a - b,
+
+    // Sort values of the Containers columns: (container, its stats point) -> value
+    containerSort: {
+        name: c => c.name.toLowerCase(), image: c => c.image.toLowerCase(), status: c => STATE_ORDER.indexOf(c.state),
+        cpu: (c, s) => s ? s[1] : -1, mem: (c, s) => s?.[2] ?? -1, net: (c, s) => s ? s[4] + s[5] : -1,
+        io: (c, s) => s ? s[6] + s[7] : -1, ports: c => c.ports.find(p => p[1])?.[1] || 1e6,
+    },
+
+    // Rows of the Containers table. With `group`, the containers of a compose stack follow a group row
+    // { id: 'stack:<project>', group, project, open, members, running, count, cpu, mem } and get depth 1; groups sort
+    // among single containers by their sums (CPU, memory...), name or first member. closed: ids of closed groups.
+    containerRows(containers, stats, { group, stopped, filter, sort, closed }) {
+        const q = filter.trim().toLowerCase(), key = Docker.containerSort[sort.key] ? sort.key : 'name';
+        const value = Docker.containerSort[key], dir = sort.desc ? -1 : 1;
+        const order = (a, b) => dir * Docker.compare(a.v, b.v) || Docker.compare(a.name, b.name);
+        const hit = c => !q || [c.name, c.image, c.project, c.status].some(t => t.toLowerCase().includes(q));
+        const items = containers.filter(c => (stopped || Docker.isUp(c)) && hit(c))
+            .map(c => ({ id: c.id, name: c.name.toLowerCase(), c, s: stats[c.id], v: value(c, stats[c.id]) }));
+        if (!group) return items.sort(order);
+        const stacks = new Map(), top = [];
+        for (const item of items) {
+            const project = item.c.project;
+            if (!project) { top.push(item); continue; }
+            if (!stacks.has(project)) {
+                const g = { id: 'stack:' + project, group: true, project, name: project.toLowerCase(), members: [] };
+                stacks.set(project, g);
+                top.push(g);
+            }
+            stacks.get(project).members.push({ ...item, depth: 1 });
+        }
+        for (const g of stacks.values()) {
+            g.members.sort(order);
+            const sum = k => g.members.some(m => m.s?.[k] != null) ? g.members.reduce((t, m) => t + (m.s?.[k] ?? 0), 0) : null;
+            g.v = key === 'name' ? g.name : ['cpu', 'mem', 'net', 'io'].includes(key)
+                ? g.members.reduce((t, m) => t + Math.max(m.v, 0), 0) : g.members[0].v;
+            Object.assign(g, { open: !closed.includes(g.id), count: g.members.length, cpu: sum(1), mem: sum(2),
+                running: g.members.filter(m => m.c.state === 'running').length });
+        }
+        return top.sort(order).flatMap(item => item.group ? [item, ...(item.open ? item.members : [])] : [item]);
+    },
+
+    // Sort values and filter texts of the other tables; df: the answer of /api/df (sizes) or null.
+    listSorts: {
+        images: df => ({ name: i => Docker.imageTitle(i).toLowerCase(), id: i => i.id, created: i => i.created,
+            size: i => i.size, used: i => i.containers.length }),
+        volumes: df => ({ name: v => v.name.toLowerCase(), driver: v => v.driver, size: v => df?.volumes[v.name]?.[0] ?? -1,
+            used: v => v.containers.length, created: v => Docker.seconds(v.created) }),
+        networks: () => ({ name: n => n.name.toLowerCase(), driver: n => n.driver, subnet: n => n.subnets[0] || '',
+            gateway: n => n.gateways[0] || '', used: n => n.containers.length }),
+    },
+    listText: {
+        images: i => [Docker.imageTitle(i), ...i.tags, i.id, ...i.containers].join(' '),
+        volumes: v => [v.name, v.driver, v.project, ...v.containers].join(' '),
+        networks: n => [n.name, n.driver, ...n.subnets, ...n.containers.map(c => c[0])].join(' '),
+    },
+    listRows(view, items, df, sort, filter) {
+        const q = filter.trim().toLowerCase(), values = Docker.listSorts[view](df), value = values[sort.key] || values.name;
+        const dir = sort.desc ? -1 : 1;
+        return items.filter(i => !q || Docker.listText[view](i).toLowerCase().includes(q))
+            .sort((a, b) => dir * Docker.compare(value(a), value(b)) || Docker.compare(values.name(a), values.name(b)));
+    },
+
+    // What Cleanup offers: stopped containers, images no container uses, volumes no container mounts, own networks
+    // with no container. Sizes from df where known.
+    unused({ containers, images, volumes, networks, df }) {
+        return {
+            containers: containers.filter(c => !Docker.isUp(c)).map(c => ({ ...c, size: df?.containers[c.id]?.[0] })),
+            images: (images || []).filter(i => !i.containers.length)
+                .map(i => ({ ...i, size: df?.images[i.id] ? df.images[i.id][0] - df.images[i.id][1] : i.size })),
+            volumes: (volumes || []).filter(v => !v.containers.length).map(v => ({ ...v, size: df?.volumes[v.name]?.[0] })),
+            networks: (networks || []).filter(n => !n.builtin && !n.containers.length),
+        };
+    },
+
+    // Totals of `docker system df`: { images, containers, volumes, build } each { count, total, unused }.
+    // Images: unused = all layers minus the own size of the images that containers use (as the docker CLI counts).
+    totals(df) {
+        const images = Object.values(df.images), containers = Object.values(df.containers), volumes = Object.values(df.volumes);
+        const add = (list, f) => list.reduce((t, x) => t + Math.max(f(x), 0), 0);
+        const used = add(images.filter(i => i[2] > 0), i => i[0] - i[1]);
+        return {
+            images: { count: images.length, total: df.layers, unused: Math.max(df.layers - used, 0) },
+            containers: { count: containers.length, total: add(containers, c => c[0]), unused: add(containers.filter(c => c[1] !== 'running'), c => c[0]) },
+            volumes: { count: volumes.length, total: add(volumes, v => v[0]), unused: add(volumes.filter(v => v[1] === 0), v => v[0]) },
+            build: { count: df.build.length, total: add(df.build, b => b.size), unused: add(df.build.filter(b => !b.inUse), b => b.size) },
+        };
+    },
+
+    // ANSI colours of a log line -> [{ text, cls }]; other escape sequences are dropped.
+    ansi(text) {
+        if (!text.includes('\x1b')) return [{ text, cls: '' }];
+        const out = [], re = /\x1b\[([\d;?]*)([A-Za-z])/g;
+        let at = 0, fg = '', bold = false, m;
+        const push = end => { if (end > at) out.push({ text: text.slice(at, end), cls: [fg, bold && 'b'].filter(Boolean).join(' ') }); };
+        while ((m = re.exec(text))) {
+            push(m.index);
+            at = re.lastIndex;
+            if (m[2] !== 'm') continue;
+            const codes = (m[1] || '0').split(';').map(Number);
+            for (let i = 0; i < codes.length; i++) {
+                const code = codes[i];
+                if (code === 38 || code === 48) i += codes[i + 1] === 5 ? 2 : 4;          // 256 / RGB colours: skipped
+                else if (code === 0) { fg = ''; bold = false; }
+                else if (code === 1) bold = true;
+                else if (code === 22) bold = false;
+                else if (code === 39) fg = '';
+                else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) fg = 'c' + code;
+            }
+        }
+        push(text.length);
+        return out;
+    },
+    plain: text => text.replace(/\x1b\[[\d;?]*[A-Za-z]/g, ''),
+    // A filter of log lines: case-insensitive text, colours ignored.
+    matcher(query) {
+        const q = query.trim().toLowerCase();
+        return q ? text => Docker.plain(text).toLowerCase().includes(q) : () => true;
+    },
+
+    // Appends lines to a log { lines, dropped }, keeping at most `max`: the oldest go, `dropped` counts them.
+    addLines(log, lines, max = 10000) {
+        log.lines.push(...lines);
+        const extra = log.lines.length - max;
+        if (extra > 0) { log.lines.splice(0, extra); log.dropped += extra; }
+    },
+    // Appends new points (later than the last one) to a series, keeping at most `max`.
+    addPoints(list, points, max) {
+        const last = list.length ? list[list.length - 1][0] : -Infinity;
+        list.push(...points.filter(p => p[0] > last));
+        if (list.length > max) list.splice(0, list.length - max);
+        return list;
+    },
+
+    // Lines of a pull: one per layer (its last status and progress), then the general messages.
+    pullLines(layers, notes) {
+        return [...Object.entries(layers).map(([id, [status, current, total]]) =>
+            [1, '', `${id}  ${status}${total ? `  ${Math.round(current / total * 100)} % of ${Docker.size(total)}` : ''}`]), ...notes];
+    },
+
+    eventText: e => `${e.type === 'container' ? '' : e.type + ' '}${e.action.replace('health_status: ', '')}  ${e.name}`,
+    eventColor(e) {
+        if (/unhealthy|die|kill|oom|destroy|delete|remove/.test(e.action)) return 'var(--danger)';
+        if (/start|healthy|create|pull/.test(e.action)) return 'var(--ok)';
+        return 'var(--dim)';
+    },
+
+    // Rows of the Info tabs: [[key, value]]; empty values are left out.
+    containerInfo(d) {
+        const cfg = d.Config || {}, host = d.HostConfig || {}, st = d.State || {}, policy = host.RestartPolicy || {};
+        const ports = Object.entries(d.NetworkSettings?.Ports || {}).map(([inner, outer]) =>
+            outer?.length ? `${[...new Set(outer.map(o => o.HostPort))].join(', ')} → ${inner}` : inner);
+        return [
+            ['Name', (d.Name || '').replace(/^\//, '')], ['ID', Docker.shortId(d.Id)], ['Image', cfg.Image], ['Image ID', Docker.shortId(d.Image)],
+            ['Command', [...(cfg.Entrypoint || []), ...(cfg.Cmd || [])].join(' ')],
+            ['State', `${st.Status}${st.Status === 'exited' ? ` (code ${st.ExitCode})` : ''}${st.OOMKilled ? ', killed: out of memory' : ''}`],
+            ['Health', st.Health?.Status], ['Error', st.Error], ['Created', Docker.date(d.Created)], ['Started', Docker.date(st.StartedAt)],
+            ['Finished', Docker.date(st.FinishedAt)],
+            ['Restart policy', policy.Name ? policy.Name + (policy.Name === 'on-failure' && policy.MaximumRetryCount ? ` (${policy.MaximumRetryCount} tries)` : '') : ''],
+            ['Restarts', d.RestartCount ? String(d.RestartCount) : ''], ['Ports', ports.join('\n')],
+            ['Networks', Object.entries(d.NetworkSettings?.Networks || {}).map(([n, v]) => n + (v.IPAddress ? '  ' + v.IPAddress : '')).join('\n')],
+            ['Mounts', (d.Mounts || []).map(m => `${m.Type === 'volume' ? m.Name : m.Source} → ${m.Destination}${m.RW === false ? ' (read-only)' : ''}`).join('\n')],
+            ['Memory limit', host.Memory ? Docker.mem(host.Memory) : ''], ['CPU limit', host.NanoCpus ? host.NanoCpus / 1e9 + ' CPUs' : ''],
+            ['Privileged', host.Privileged ? 'yes' : ''], ['Working dir', cfg.WorkingDir], ['User', cfg.User],
+            ['Environment', (cfg.Env || []).join('\n')], ['Labels', Object.entries(cfg.Labels || {}).map(([k, v]) => `${k}=${v}`).join('\n')],
+            ['Log file', d.LogPath],
+        ].filter(([, v]) => v);
+    },
+    imageInfo(d, item) {
+        const cfg = d.Config || {};
+        return [
+            ['Tags', (d.RepoTags || []).join('\n') || '<none>'], ['ID', Docker.shortId(d.Id)], ['Digests', (d.RepoDigests || []).join('\n')],
+            ['Created', Docker.date(d.Created)], ['Size', Docker.size(d.Size)], ['Platform', [d.Os, d.Architecture, d.Variant].filter(Boolean).join('/')],
+            ['Used by', item?.containers.join('\n') || 'no container'], ['Entrypoint', (cfg.Entrypoint || []).join(' ')], ['Command', (cfg.Cmd || []).join(' ')],
+            ['Ports', Object.keys(cfg.ExposedPorts || {}).join(', ')], ['Working dir', cfg.WorkingDir], ['Environment', (cfg.Env || []).join('\n')],
+            ['Labels', Object.entries(cfg.Labels || {}).map(([k, v]) => `${k}=${v}`).join('\n')], ['Layers', String((d.RootFS?.Layers || []).length)],
+        ].filter(([, v]) => v);
+    },
+    volumeInfo(d, item, size) {
+        return [
+            ['Name', d.Name], ['Driver', d.Driver], ['Mount point', d.Mountpoint], ['Created', Docker.date(d.CreatedAt)],
+            ['Size', size == null ? '' : Docker.size(size)], ['Used by', item?.containers.join('\n') || 'no container'], ['Stack', item?.project],
+            ['Labels', Object.entries(d.Labels || {}).map(([k, v]) => `${k}=${v}`).join('\n')],
+            ['Options', Object.entries(d.Options || {}).map(([k, v]) => `${k}=${v}`).join('\n')],
+        ].filter(([, v]) => v);
+    },
+    networkInfo(d, item) {
+        return [
+            ['Name', d.Name], ['ID', Docker.shortId(d.Id)], ['Driver', d.Driver], ['Scope', d.Scope], ['Created', Docker.date(d.Created)],
+            ['Subnet', (d.IPAM?.Config || []).map(c => c.Subnet).filter(Boolean).join('\n')],
+            ['Gateway', (d.IPAM?.Config || []).map(c => c.Gateway).filter(Boolean).join('\n')], ['Internal', d.Internal ? 'yes' : ''],
+            ['Containers', (item?.containers || []).map(([n, ip]) => n + (ip ? '  ' + ip : '')).join('\n') || 'none'],
+            ['Labels', Object.entries(d.Labels || {}).map(([k, v]) => `${k}=${v}`).join('\n')],
+        ].filter(([, v]) => v);
+    },
+};
+
+// --- Views ---
+
+// Output of a container log, an exec or a stack command. show(log, options): log { lines: [[stream, time, text]],
+// dropped } (dropped counts the lines cut from its start; stream 2 = stderr, 0 = a note of the app); options
+// { filter, timestamps, wrap, empty }. Only new lines are drawn and cut ones removed, so a long log costs what changed;
+// a log whose lines were rewritten in place (a pull's progress) counts that in log.rewritten and is drawn again.
+// It follows the end while the user is at the bottom.
+function createLogView() {
+    const node = UI.createNode('div', { className: 'log' });
+    const hint = UI.createNode('div', { className: 'empty-hint' });
+    let shown = null, key = null, last = 0;            // the log on screen, its filter / timestamps, past its last drawn line
+    const line = (n, [stream, time, text], timestamps) => {
+        const el = UI.createNode('div', { className: stream === 2 ? 'err' : stream === 0 ? 'info' : '' },
+            timestamps && time && UI.createNode('span', { className: 'ts' }, Docker.clock(time, true)),
+            Docker.ansi(text).map(s => s.cls ? UI.createNode('span', { className: s.cls }, s.text) : s.text));
+        el.n = n;
+        return el;
+    };
+    return {
+        node: UI.createNode('div', { className: 'log-box' }, node, hint),
+        show(log, { filter = '', timestamps = false, wrap = true, empty = '' } = {}) {
+            const bottom = node.scrollHeight - node.scrollTop - node.clientHeight < 40;
+            node.classList.toggle('wrap', wrap);
+            UI.setText(hint, log.lines.length ? '' : empty);
+            const k = [filter, timestamps, log.rewritten].join('\n');
+            if (log !== shown || k !== key) { node.replaceChildren(); shown = log; key = k; last = log.dropped; }
+            while (node.firstChild && node.firstChild.n < log.dropped) node.firstChild.remove();
+            const match = Docker.matcher(filter), end = log.dropped + log.lines.length, add = [];
+            for (let n = Math.max(last, log.dropped); n < end; n++) {
+                const l = log.lines[n - log.dropped];
+                if (match(l[2])) add.push(line(n, l, timestamps));
+            }
+            last = end;
+            if (add.length) node.append(...add);
+            if (add.length && bottom) node.scrollTop = node.scrollHeight;
+        },
+    };
+}
+
+// --- Api: the server ---
+const Api = {
+    onUnauthorized: () => {},
+
+    // POST /api/<name> with a JSON body -> the parsed answer. Any failure -> UserError with the message.
+    async call(name, body = {}) {
+        const text = await (await this.post(name, body)).text();
+        try { return JSON.parse(text); } catch { return null; }
+    },
+
+    // An NDJSON stream: onMessage(object) for every line (empty lines are keepalives); resolves at its end.
+    async stream(name, body, onMessage, signal) {
+        const reader = (await this.post(name, body, signal)).body.getReader(), decoder = new TextDecoder();
+        let rest = '';
+        for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const lines = (rest + decoder.decode(value, { stream: true })).split('\n');
+            rest = lines.pop();
+            lines.filter(l => l.trim()).forEach(l => onMessage(JSON.parse(l)));
+        }
+        if (rest.trim()) onMessage(JSON.parse(rest));
+    },
+
+    async post(name, body, signal) {
+        let response;
+        try {
+            response = await fetch('/api/' + name, { method: 'POST', signal, body: JSON.stringify(body),
+                headers: { 'Content-Type': 'application/json', 'X-Vivarium': '1' } });
+        } catch (e) {
+            if (signal?.aborted) throw e;
+            throw new UserError('The server is not reachable: is vivarium.py running?');
+        }
+        if (response.ok) return response;
+        if (response.status === 401) this.onUnauthorized();
+        const text = await response.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch {}
+        throw new UserError(data?.error || text || `${response.status} ${response.statusText}`);
+    },
+};
+
+// --- App: settings, state, commands ---
+
+const VIEWS = [['containers', 'Containers'], ['images', 'Images'], ['volumes', 'Volumes'], ['networks', 'Networks'], ['cleanup', 'Cleanup']];
+const DETAILS = {
+    containers: [['logs', 'Logs'], ['stats', 'Stats'], ['info', 'Info'], ['top', 'Processes'], ['exec', 'Exec'], ['inspect', 'Inspect']],
+    images: [['info', 'Info'], ['layers', 'Layers'], ['inspect', 'Inspect']],
+    volumes: [['info', 'Info'], ['inspect', 'Inspect']],
+    networks: [['info', 'Info'], ['inspect', 'Inspect']],
+};
+const KIND = { containers: 'container', images: 'image', volumes: 'volume', networks: 'network' };
+
+// A menu command bound to a setting: a toggle, or one choice out of several when `value` is given.
+const setting = (title, name, value) => ({
+    title,
+    checked: () => value === undefined ? App.settings[name] : App.settings[name] === value,
+    run: () => App.configure({ [name]: value === undefined ? !App.settings[name] : value }),
+});
+const one = () => App.focusContainer();                  // the container the details show
+const up = () => Docker.isUp(App.focusContainer() || {});
+const inContainers = () => App.settings.view === 'containers';
+const stackCommand = (title, run, needsCompose) => ({
+    title, enabled: () => !!App.focusStack() && (!needsCompose || !!App.state.server?.compose), run: () => run(App.focusStack()),
+});
+
+const App = {
+    settings: {                       // saved in localStorage
+        theme: 'dark', toolbar: true, sidePanel: true, sideLeft: false, statusBar: true, side: {},
+        view: 'containers', group: true, stopped: true, cpuOfHost: false, detailsHeight: 300,
+        tab: { containers: 'logs', images: 'info', volumes: 'info', networks: 'info' },
+        sort: { containers: { key: 'name' }, images: { key: 'size', desc: true }, volumes: { key: 'name' }, networks: { key: 'name' } },
+        logTail: 500, logFollow: true, logTime: false, logWrap: true, chartMinutes: 15, shell: 'sh', stopTimeout: 10,
+        buildAll: false, buildAge: '',
+        columns: {},          // widths the user gave: table -> { column key: px } (UI.createTable)
+    },
+    state: {
+        server: null,         // answer of /api/initial: docker info, auth, compose, interval
+        error: '',            // the server or Docker is not reachable
+        login: false,         // the server asks for the password
+        live: true, busy: '', updated: 0,
+        sideOpen: false,      // on a phone the side panel covers the page: it opens by hand and is not saved
+        containers: [], stats: {}, host: null, hostPoints: [], points: {},     // points: container id -> stats points (Stats tab)
+        images: null, volumes: null, networks: null, df: null, loading: {},   // lists load when a view needs them
+        events: [], cursor: 0,
+        selected: { containers: [], images: [], volumes: [], networks: [] },
+        focus: { containers: '', images: '', volumes: '', networks: '' },
+        filter: { containers: '', images: '', volumes: '', networks: '' },
+        closed: [],           // closed stack groups
+        detail: { key: '' },  // inspect / top / layers of the focused item: { key: 'kind:id', inspect, top, layers }
+        logs: { id: '', lines: [], dropped: 0, running: false }, logFilter: '',
+        exec: { id: '', lines: [], dropped: 0, running: false, input: '', history: [], back: -1 },
+        task: { title: '', lines: [], dropped: 0, running: false },
+        picks: { containers: [], images: [], volumes: [], networks: [] },     // Cleanup checkboxes
+    },
+    tokens: {},
+
+    // ---------- CORE ----------
+
+    init() {
+        try { Object.assign(this.settings, JSON.parse(localStorage.getItem('vivarium'))); } catch {}
+        this.keymap = Object.fromEntries(Object.entries(this.commands).filter(([, c]) => c.key).map(([id, c]) => [c.key, id]));
+        Api.onUnauthorized = () => this.run('needLogin');
+        this.ui.init();
+        this.run('start');
+    },
+
+    // The only way to change the state: runs a command, then schedules a refresh - right away for what the command set
+    // before its first await, and again when it ends. Resolves to false when the command is disabled or refuses.
+    async run(id, ...args) {
+        const command = this.commands[id];
+        if (command.enabled?.() === false) return false;
+        try {
+            const pending = command.run(...args);
+            this.ui.invalidate();
+            await pending;
+        } catch (error) {
+            if (!(error instanceof UserError)) throw error;       // a bug: leave it to the global error handler
+            UI.toast(error.message);
+            return false;
+        } finally {
+            this.ui.invalidate();
+        }
+    },
+
+    // The only place where settings change, so they are saved exactly when they change. Call it from commands.
+    configure(patch) {
+        Object.assign(this.settings, patch);
+        try { localStorage.setItem('vivarium', JSON.stringify(this.settings)); } catch {}
+    },
+
+    menuItems(ids) {
+        return ids.flatMap(id => {
+            const c = this.commands[id];
+            if (!c) return ['-'];
+            return c.items ? c.items() : [{ ...this.menuItem(c.title, id), key: UI.formatKey(c.key), checked: c.checked?.() }];
+        });
+    },
+
+    menuItem(title, id, ...args) {
+        return { title, disabled: this.commands[id].enabled?.() === false, run: () => this.run(id, ...args) };
+    },
+
+    // ---------- Commands ----------
+    // Those with a title go into menus and the toolbar; the others are fired by components, answers and streams.
+
+    commands: {
+        start:          { run: () => App.connect() },
+        polled:         { run: answer => App.applyPoll(answer) },
+        got:            { run: (kind, token, apply) => {                       // a background read answered (App.read)
+                            if (token !== App.tokens[kind]) return;
+                            delete App.state.loading[kind];
+                            apply();
+                        } },
+        needLogin:      { run: () => {
+                            App.state.login = true;
+                            App.logsAbort?.abort();
+                            App.logsKey = '';
+                            App.ui.loginWindow.show();
+                        } },
+        login:          { run: async password => {
+                            await Api.call('login', { password });
+                            App.state.login = false;
+                            App.ui.loginWindow.close();
+                            await App.connect();
+                        } },
+        logout:         { title: 'Log out', enabled: () => !!App.state.server?.auth, run: async () => {
+                            await Api.call('logout');
+                            location.reload();  // a clean page: nothing of the session stays on screen
+                        } },
+        refresh:        { title: 'Refresh', key: 'alt+r', run: () => {
+                            if (!App.state.server) return App.connect();
+                            App.afterChange(true);
+                        } },
+        live:           { title: 'Live', checked: () => App.state.live, run: () => {
+                            App.state.live = !App.state.live;
+                            if (App.state.live) App.pollLoop();
+                        } },
+
+        view:           { run: view => { App.state.sideOpen = false; App.configure({ view }); App.loadView(); } },
+        views:          { items: () => VIEWS.map(([id, title], i) => ({ ...App.menuItem(title, 'view', id),
+                            key: UI.formatKey('alt+' + (i + 1)), checked: App.settings.view === id })) },
+        select:         { run: (view, row, e = {}) => App.select(view, row, e) },
+        deselect:       { run: view => { App.state.selected[view] = []; App.state.focus[view] = ''; App.syncLogs(); } },
+        stepDown:       { title: 'Next row', key: 'arrowdown', listed: false, run: () => App.step(1) },
+        stepUp:         { title: 'Previous row', key: 'arrowup', listed: false, run: () => App.step(-1) },
+        open:           { run: (view, row) => {
+                            if (row.group) return App.commands.toggleStack.run(row.id);
+                            App.select(view, row);
+                            if (view === 'containers') App.showTab('logs');
+                        } },
+        toggleStack:    { run: id => { const c = App.state.closed; App.state.closed = c.includes(id) ? c.filter(x => x !== id) : [...c, id]; } },
+        sort:           { run: (view, key) => {
+                            const now = App.settings.sort[view] || {};
+                            App.configure({ sort: { ...App.settings.sort, [view]: { key, desc: now.key === key ? !now.desc : ['cpu', 'mem', 'net', 'io', 'size', 'created', 'used'].includes(key) } } });
+                        } },
+        filter:         { run: (view, text) => { App.state.filter[view] = text; } },
+        find:           { title: 'Filter', key: 'mod+f', enabled: () => App.settings.view !== 'cleanup', run: () => App.ui.focusFilter() },
+        tab:            { run: (view, tab) => App.showTab(tab, view) },
+        group:          setting('Group by stack', 'group'),
+        stopped:        setting('Show stopped containers', 'stopped'),
+        cpuOfHost:      setting('CPU as % of the host', 'cpuOfHost'),
+
+        containerStart:   { title: 'Start', key: 'alt+s', enabled: () => App.targets().some(c => !Docker.isUp(c)),
+                            run: () => App.act('start', App.targets().filter(c => !Docker.isUp(c)), {}, 'Start') },
+        containerStop:    { title: 'Stop', key: 'alt+t', enabled: () => App.targets().some(Docker.isUp),
+                            run: () => App.act('stop', App.targets().filter(Docker.isUp), {}, 'Stop') },
+        containerRestart: { title: 'Restart', enabled: () => App.targets().length > 0, run: () => App.act('restart', App.targets(), {}, 'Restart') },
+        containerPause:   { title: 'Pause', enabled: () => App.targets().some(c => c.state === 'running'),
+                            run: () => App.act('pause', App.targets().filter(c => c.state === 'running'), {}, 'Pause') },
+        containerResume:  { title: 'Resume', enabled: () => App.targets().some(c => c.state === 'paused'),
+                            run: () => App.act('unpause', App.targets().filter(c => c.state === 'paused'), {}, 'Resume') },
+        containerKill:    { title: 'Kill', enabled: () => App.targets().some(Docker.isUp), run: async () => {
+                            const list = App.targets().filter(Docker.isUp);
+                            if (await UI.confirm(`Kill ${App.names(list)} at once (SIGKILL, no clean shutdown)?`, 'Kill')) await App.act('kill', list, {}, 'Kill');
+                        } },
+        containerRename:  { title: 'Rename…', enabled: () => !!one(), run: () => App.ui.openRename(one()) },
+        containerPolicy:  { title: 'Restart policy…', enabled: () => !!one(), run: async () => {
+                            const c = one(), d = await Api.call('inspect', { kind: 'container', id: c.id });
+                            App.ui.openPolicy(c, d.data.HostConfig?.RestartPolicy || {});
+                        } },
+        rename:         { run: (c, name) => App.act('rename', [c], { name: name.trim() }, 'Rename') },
+        policy:         { run: (c, policy, retries) => App.act('restart_policy', [c], { policy, retries: +retries || 0 }, 'Restart policy') },
+        showLogs:       { title: 'Logs', key: 'alt+l', enabled: () => !!one(), run: () => App.showTab('logs') },
+        showStats:      { title: 'Stats', enabled: () => !!one(), run: () => App.showTab('stats') },
+        showExec:       { title: 'Exec', key: 'alt+e', enabled: () => !!one(), run: () => { App.showTab('exec'); App.ui.focusExec(); } },
+        showInspect:    { title: 'Inspect', key: 'alt+i', enabled: () => { const item = App.focusItem(App.settings.view); return !!item && !item.group; },
+                          run: () => App.showTab('inspect', App.settings.view) },
+
+        remove:         { title: 'Remove…', key: 'delete', enabled: () => App.removable().length > 0, run: () => App.ui.openRemove(App.settings.view, App.removable()) },
+        removeItems:    { run: async (view, items, options = {}) => {
+                            const action = { containers: 'remove', images: 'image_remove', volumes: 'volume_remove', networks: 'network_remove' }[view];
+                            const ok = await App.act(action, items, options, 'Remove');
+                            if (ok) UI.toast(`Removed ${items.length === 1 ? App.label(view, items[0]) : items.length + ' ' + view}`);
+                            App.state.picks[view] = [];
+                        } },
+
+        stackStart:     stackCommand('Start stack', s => App.act('start', s.members.filter(c => !Docker.isUp(c)), {}, 'Start')),
+        stackStop:      stackCommand('Stop stack', s => App.act('stop', s.members.filter(Docker.isUp), {}, 'Stop')),
+        stackRestart:   stackCommand('Restart stack', s => App.act('restart', s.members, {}, 'Restart')),
+        stackPull:      stackCommand('Pull stack images', s => App.compose(s, 'pull'), true),
+        stackUp:        stackCommand('Up (recreate changed)', s => App.compose(s, 'up'), true),
+        stackDown:      stackCommand('Down (remove containers)…', async s => {
+                            if (await UI.confirm(`Stop and remove the containers and networks of the stack ${s.project}? Named volumes stay.`, 'Down')) await App.compose(s, 'down');
+                        }, true),
+        taskLines:      { run: (task, m) => App.taskMessage(task, m) },
+
+        pull:           { title: 'Pull image…', run: image => App.ui.openPull(image) },
+        pullImage:      { run: image => App.pull(image) },
+        imageUpdate:    { title: 'Pull again', enabled: () => App.settings.view === 'images' && !!App.focusItem('images')?.tags.length,
+                          run: () => App.pull(App.focusItem('images').tags[0]) },
+
+        logOption:      { run: patch => { App.configure(patch); App.syncLogs(); } },
+        logFilter:      { run: text => { App.state.logFilter = text; } },
+        logLines:       { run: (log, m) => {
+                            if (m.lines) Docker.addLines(log, m.lines);
+                            if (m.error) Docker.addLines(log, [[2, '', m.error]]);
+                            if (m.done) log.running = false;
+                        } },
+        clearLog:       { run: () => { const log = App.state.logs; log.dropped += log.lines.length; log.lines = []; } },
+        downloadLog:    { title: 'Download log', enabled: () => !!one(), run: () => {
+                            UI.createNode('a', { href: '/download/logs/' + encodeURIComponent(one().id), download: '' }).click();
+                        } },
+
+        execInput:      { run: text => { App.state.exec.input = text; } },
+        execBack:       { run: dir => {
+                            const ex = App.state.exec, back = clamp(ex.back + dir, -1, ex.history.length - 1);
+                            Object.assign(ex, { back, input: back < 0 ? '' : ex.history[back] });
+                        } },
+        execRun:        { enabled: () => up() && !!App.state.exec.input.trim() && !App.state.exec.running, run: () => App.exec() },
+        execStop:       { enabled: () => App.state.exec.running, run: () => App.execAbort?.abort() },
+        execClear:      { run: () => { const ex = App.state.exec; ex.dropped += ex.lines.length; ex.lines = []; } },
+        execLines:      { run: (ex, m) => {
+                            if (m.lines) Docker.addLines(ex, m.lines);
+                            if ('exit' in m) Docker.addLines(ex, [[m.exit ? 2 : 0, '', `exit code ${m.exit}`]]);
+                            if (m.error) Docker.addLines(ex, [[2, '', m.error]]);
+                            if (m.done) ex.running = false;
+                        } },
+
+        pick:           { run: (kind, ids, checked) => {
+                            const now = new Set(App.state.picks[kind]);
+                            ids.forEach(id => checked ? now.add(id) : now.delete(id));
+                            App.state.picks[kind] = [...now];
+                        } },
+        pickAll:        { run: (kind, ids) => { App.state.picks[kind] = ids; } },
+        removePicked:   { run: kind => {
+                            const items = Docker.unused(App.state)[kind].filter(i => App.state.picks[kind].includes(i.id));
+                            if (items.length) App.ui.openRemove(kind, items);
+                        } },
+        pruneBuild:     { run: async (options, question) => {
+                            if (!await UI.confirm(question, 'Remove')) return;
+                            App.state.busy = 'Cleaning up…';
+                            try {
+                                const r = await Api.call('prune', options);
+                                UI.toast(r.count ? `Removed ${r.count}, freed ${Docker.size(r.freed)}` : 'Nothing to remove');
+                            } finally {
+                                App.state.busy = '';
+                                App.afterChange(true);
+                            }
+                        } },
+        diskUsage:      { title: 'Calculate disk usage', run: () => App.load('df') },
+
+        toolbar:        setting('Toolbar', 'toolbar'),
+        sidePanel:      { title: 'Side panel', checked: () => App.sideShown(),
+                          run: () => { if (UI.phone.matches) App.state.sideOpen = !App.state.sideOpen; else App.configure({ sidePanel: !App.settings.sidePanel }); } },
+        sideLeft:       setting('Side panel on the left', 'sideLeft'),
+        statusBar:      setting('Status bar', 'statusBar'),
+        themeDark:      setting('Dark theme', 'theme', 'dark'),
+        themeLight:     setting('Light theme', 'theme', 'light'),
+        themeAuto:      setting('System theme', 'theme', 'auto'),
+        configure:      { run: patch => App.configure(patch) },
+        columns:        { run: (table, widths) => App.configure({ columns: { ...App.settings.columns, [table]: widths } }) },
+        resetColumns:   { title: 'Reset column widths', enabled: () => Object.keys(App.settings.columns).length > 0, run: () => App.configure({ columns: {} }) },
+        settingsForm:   { run: v => {
+                            App.configure({ ...v, logTail: +v.logTail, chartMinutes: +v.chartMinutes, stopTimeout: +v.stopTimeout });
+                            App.syncLogs();
+                        } },
+        settings:       { title: 'Settings…', key: 'mod+,', run: () => { App.ui.settingsWindow.show(); } },
+        shortcuts:      { title: 'Keyboard shortcuts', key: 'f1', run: () => { App.ui.shortcutsWindow.show(); } },
+        about:          { title: 'About…', run: () => { App.ui.aboutWindow.show(); } },
+        downloadCa:     { title: 'Download certificate (CA)', enabled: () => !!App.state.server?.ca,
+                          run: () => UI.createNode('a', { href: '/ca.crt', download: 'vivarium-ca.crt' }).click() },
+        showState:      { title: 'Show state…', run: () => UI.showText('App state', JSON.stringify({ settings: App.settings,
+                            state: { ...App.state, points: Object.keys(App.state.points), hostPoints: App.state.hostPoints.length } }, null, 2)) },
+        copy:           { run: async (text, label) => {
+                            try { await navigator.clipboard.writeText(text); } catch { throw new UserError('The clipboard is not available'); }
+                            UI.toast(label || 'Copied: ' + text);
+                        } },
+        openUrl:        { run: url => { if (/^https?:\/\//.test(url)) window.open(url, '_blank', 'noopener'); } },
+        reveal:         { run: id => {                                         // an event: show its container
+                            const c = App.state.containers.find(x => x.id === id);
+                            if (!c) throw new UserError('That container is gone');
+                            App.run('view', 'containers');
+                            App.state.filter.containers = '';
+                            if (c.project) App.state.closed = App.state.closed.filter(x => x !== 'stack:' + c.project);
+                            App.select('containers', c);
+                        } },
+    },
+
+    menus: {
+        Docker: ['pull', 'imageUpdate', 'refresh', 'live', '-', 'diskUsage', '-', 'settings', 'logout'],
+        Container: ['containerStart', 'containerStop', 'containerRestart', 'containerPause', 'containerResume', 'containerKill', '-',
+            'showLogs', 'showStats', 'showExec', 'showInspect', 'downloadLog', '-', 'containerRename', 'containerPolicy', 'remove', '-',
+            'stackStart', 'stackStop', 'stackRestart', 'stackPull', 'stackUp', 'stackDown'],
+        View: ['views', '-', 'find', 'group', 'stopped', 'cpuOfHost', '-', 'toolbar', 'sidePanel', 'sideLeft', 'statusBar', 'resetColumns', '-',
+            'themeDark', 'themeLight', 'themeAuto'],
+        Help: ['shortcuts', 'showState', '-', 'downloadCa', '-', 'about'],
+    },
+    // Toolbar: command ids with an icon in ICONS; '|' is a separator, { spacer: true } pushes the rest to the right end.
+    tools: ['containerStart', 'containerStop', 'containerRestart', 'remove', '|', 'showLogs', 'showStats', 'showExec', 'showInspect', '|',
+        'pull', '|', 'live', 'refresh', { spacer: true }, 'sidePanel', 'settings'],
+
+    // ---------- Helpers shared by several commands ----------
+
+    // Loads the server's facts, then polls. Without a session the server answers 401 and the login window opens.
+    async connect() {
+        let server;
+        try {
+            server = await Api.call('initial');
+        } catch (e) {
+            if (!this.state.login) this.state.error = e.message;
+            return;
+        }
+        Object.assign(this.state, { server, error: server.error || '', login: false });
+        this.read('host', 'history', { id: '' }, a => { this.state.hostPoints = a.points; });
+        this.load('df');
+        this.loadView();
+        this.pollLoop();
+    },
+
+    // Polls every `interval` s while the page is visible and live; the answer goes through the command `polled`.
+    async pollLoop() {
+        clearTimeout(this.pollTimer);
+        const s = this.state;
+        if (s.server && s.live && !s.login && !document.hidden) {
+            const answer = await Api.call('poll', { cursor: s.cursor }).catch(e => ({ error: e.message }));
+            await this.run('polled', answer);
+        }
+        clearTimeout(this.pollTimer);
+        this.pollTimer = setTimeout(() => this.pollLoop(), (s.server?.interval || 2) * 1000);
+    },
+
+    applyPoll(a) {
+        const s = this.state;
+        if (a.error) { if (!s.login) s.error = a.error; return; }
+        const max = s.server?.historyMax || 900;
+        if (s.server?.error) this.connect();                  // Docker is back: read its facts again
+        Object.assign(s, { error: '', containers: a.containers, stats: a.stats, host: a.host, updated: a.time });
+        if (a.host?.point) Docker.addPoints(s.hostPoints, [a.host.point], max);
+        for (const [id, point] of Object.entries(a.stats)) if (s.points[id]) Docker.addPoints(s.points[id], [point], max);
+        const fresh = a.events.filter(e => e.seq > s.cursor);
+        s.events = [...fresh.reverse(), ...s.events].slice(0, 200);
+        s.cursor = Math.max(s.cursor, a.cursor);
+        if (fresh.some(e => e.type !== 'container' || /create|destroy|rename/.test(e.action))) this.reloadLists();
+        if (fresh.some(e => e.id === s.focus.containers || e.name === this.focusContainer()?.name)) s.detail = { key: '' };
+        const c = this.focusContainer();
+        if (c && this.settings.logFollow && c.state === 'running' && this.logsKey && !s.logs.running) this.logsKey = '';   // started again: follow again
+        this.syncLogs();
+        this.loadDetails(inContainers() && this.settings.tab.containers === 'top' && ++this.ticks % 3 === 0);
+    },
+    ticks: 0,
+
+    // Starts a background read; its answer is applied by the command `got`, so the page refreshes. A newer read of the
+    // same kind drops an older answer. onError(message) instead of a toast.
+    read(kind, name, body, apply, onError) {
+        const token = this.tokens[kind] = (this.tokens[kind] || 0) + 1;
+        this.state.loading[kind] = true;
+        Api.call(name, body).then(
+            answer => this.run('got', kind, token, () => apply(answer)),
+            error => this.run('got', kind, token, () => { if (onError) onError(error.message); else throw error; }));
+    },
+    load(name) {                      // images, volumes, networks, df
+        this.read(name, name, {}, a => { this.state[name] = name === 'df' ? a : a[name]; });
+    },
+    loadView() {
+        const view = this.settings.view;
+        const need = { images: ['images'], volumes: ['volumes'], networks: ['networks'], cleanup: ['images', 'volumes', 'networks', 'df'] }[view] || [];
+        need.forEach(name => { if (!this.state[name]) this.load(name); });
+        if (view === 'volumes' && !this.state.df) this.load('df');
+        this.loadDetails();
+        this.syncLogs();
+    },
+    // Lists that are loaded get loaded again (after an action, or Docker events about them).
+    reloadLists(withDf = false) {
+        ['images', 'volumes', 'networks'].forEach(name => { if (this.state[name]) this.load(name); });
+        if (withDf || this.settings.view === 'cleanup') this.load('df');
+    },
+    // After a change: poll now, reload the lists and the details.
+    afterChange(withDf = false) {
+        this.state.detail = { key: '' };
+        this.reloadLists(withDf);
+        this.pollLoop();
+    },
+
+    // Details of the focused row: inspect (Info, Inspect), processes, layers, the stats history.
+    loadDetails(again = false) {             // again: read the processes again
+        const view = this.settings.view;
+        if (!KIND[view]) return;
+        const item = this.focusItem(view), tab = this.settings.tab[view];
+        if (!item || item.group) return;
+        const key = KIND[view] + ':' + item.id, s = this.state;
+        if (s.detail.key !== key) s.detail = { key };
+        const d = s.detail, mine = apply => a => { if (s.detail === d) apply(a); };
+        if ((tab === 'info' || tab === 'inspect') && !d.inspect)
+            this.read('inspect', 'inspect', { kind: KIND[view], id: item.id }, mine(a => { d.inspect = a.data; }), mine(e => { d.inspect = { error: e }; }));
+        if (tab === 'top' && (!d.top || again)) {
+            if (item.state !== 'running') d.top = { error: 'The container is not running' };
+            else this.read('top', 'top', { id: item.id }, mine(a => { d.top = a; }), mine(e => { d.top = { error: e }; }));
+        }
+        if (tab === 'layers' && !d.layers) this.read('layers', 'layers', { id: item.id }, mine(a => { d.layers = a.layers; }));
+        if (tab === 'stats' && !s.points[item.id]) this.read('history', 'history', { id: item.id }, a => { s.points[a.id] = a.points; });
+        if (tab === 'exec' && s.exec.id !== item.id) s.exec = { ...s.exec, id: item.id, lines: [], dropped: 0, running: false, input: '', back: -1 };
+    },
+
+    // The log stream follows the focused container while its Logs tab shows; anything else stops it.
+    syncLogs() {
+        const s = this.settings, c = inContainers() && s.tab.containers === 'logs' ? this.focusContainer() : null;
+        const key = c ? [c.id, s.logTail, s.logFollow].join('|') : '';
+        if (key === this.logsKey) return;
+        this.logsKey = key;
+        this.logsAbort?.abort();
+        if (!key) return;
+        const log = this.state.logs = { id: c.id, lines: [], dropped: 0, running: true };
+        const abort = this.logsAbort = new AbortController();
+        Api.stream('logs', { id: c.id, tail: s.logTail, follow: s.logFollow }, m => this.run('logLines', log, m), abort.signal)
+            .catch(e => { if (!abort.signal.aborted) this.run('logLines', log, { error: e.message }); })
+            .finally(() => this.run('logLines', log, { done: true }));
+    },
+
+    exec() {
+        const ex = this.state.exec, cmd = ex.input.trim();
+        Object.assign(ex, { history: [cmd, ...ex.history.filter(h => h !== cmd)].slice(0, 50), back: -1, input: '', running: true });
+        Docker.addLines(ex, [[0, '', '$ ' + cmd]]);
+        const abort = this.execAbort = new AbortController();
+        Api.stream('exec', { id: ex.id, cmd, shell: this.settings.shell }, m => this.run('execLines', ex, m), abort.signal)
+            .catch(e => this.run('execLines', ex, { error: abort.signal.aborted ? 'stopped' : e.message }))
+            .finally(() => this.run('execLines', ex, { done: true }));
+    },
+
+    // A pull or a stack command: its output in the task window.
+    startTask(title, name, body) {
+        const task = this.state.task = { title, lines: [], dropped: 0, running: true, layers: {}, notes: [] };
+        this.ui.taskWindow.show();
+        Api.stream(name, body, m => this.run('taskLines', task, m))
+            .catch(e => this.run('taskLines', task, { error: e.message }))
+            .finally(() => this.run('taskLines', task, { done: true }));
+    },
+    pull(image) {
+        this.startTask('Pull ' + image, 'pull', { image });
+    },
+    compose(stack, command) {
+        this.startTask(`Stack ${stack.project}: ${command}`, 'compose', { project: stack.project, command });
+    },
+    taskMessage(task, m) {
+        if (m.pull) {
+            const [id, status, current, total] = m.pull;
+            if (id && !/^(Pulling from|Digest|Status)/.test(status)) task.layers[id] = [status, current, total];
+            else task.notes.push([0, '', id && !status.startsWith('Pulling from') ? `${id}: ${status}` : status]);
+            task.lines = Docker.pullLines(task.layers, task.notes);
+            task.rewritten = (task.rewritten || 0) + 1;
+        }
+        if (m.lines) Docker.addLines(task, m.lines);
+        if ('exit' in m) Docker.addLines(task, [[m.exit ? 2 : 0, '', m.exit ? `failed: exit code ${m.exit}` : 'done']]);
+        if (m.error) Docker.addLines(task, [[2, '', m.error]]);
+        if (m.done) {
+            task.running = false;
+            this.afterChange(this.settings.view === 'cleanup');
+        }
+    },
+
+    // Runs a write action for items (rows with an id), lists the failures, then reloads what changed.
+    // Resolves to true when everything went well.
+    async act(action, items, extra, label) {
+        if (!items.length) return false;
+        this.state.busy = label + '…';
+        let answer;
+        try {
+            answer = await Api.call('action', { action, ids: items.map(i => i.id), timeout: this.settings.stopTimeout, ...extra });
+        } finally {
+            this.state.busy = '';
+            this.afterChange(action.endsWith('remove'));
+        }
+        const failed = answer.results.filter(r => r.error);
+        if (failed.length === 1 && items.length === 1) throw new UserError(failed[0].error);
+        if (failed.length) UI.showText(`${label}: ${failed.length} of ${items.length} failed`,
+            failed.map(r => `${App.nameOf(items.find(i => i.id === r.id))}: ${r.error}`).join('\n\n'));
+        return failed.length === 0;
+    },
+
+    // ---------- Selection ----------
+
+    rows(view) {
+        const { state, settings } = this;
+        if (view === 'containers') return Docker.containerRows(state.containers, state.stats, { group: settings.group,
+            stopped: settings.stopped, filter: state.filter.containers, sort: settings.sort.containers, closed: state.closed });
+        return Docker.listRows(view, state[view] || [], state.df, settings.sort[view], state.filter[view]);
+    },
+    // Click: that row; Ctrl / ⌘: add or take it out; Shift: the rows from the focused one.
+    select(view, row, e = {}) {
+        const s = this.state, picked = s.selected[view];
+        if (e.shiftKey && s.focus[view]) {
+            const ids = this.rows(view).map(r => r.id), a = ids.indexOf(s.focus[view]), b = ids.indexOf(row.id);
+            s.selected[view] = a < 0 || b < 0 ? [row.id] : ids.slice(Math.min(a, b), Math.max(a, b) + 1);
+            return;
+        }
+        s.selected[view] = e.metaKey || e.ctrlKey ? (picked.includes(row.id) ? picked.filter(id => id !== row.id) : [...picked, row.id]) : [row.id];
+        s.focus[view] = row.id;
+        this.loadDetails();
+        this.syncLogs();
+    },
+    sideShown() { return UI.phone.matches ? this.state.sideOpen : this.settings.sidePanel; },
+    step(dir) {
+        const view = this.settings.view;
+        if (!KIND[view]) return;
+        const rows = this.rows(view), i = rows.findIndex(r => r.id === this.state.focus[view]);
+        const next = rows[clamp(i < 0 ? 0 : i + dir, 0, rows.length - 1)];
+        if (next) { this.select(view, next); this.ui.scrollToFocus(); }
+    },
+    showTab(tab, view = 'containers') {
+        this.configure({ view, tab: { ...this.settings.tab, [view]: tab } });
+        this.loadDetails();
+        this.syncLogs();
+    },
+    focusItem(view) {
+        const id = this.state.focus[view];
+        if (!id) return null;
+        if (view === 'containers') return id.startsWith('stack:') ? this.stack(id.slice(6)) : this.state.containers.find(c => c.id === id) || null;
+        return (this.state[view] || []).find(i => i.id === id) || null;
+    },
+    focusContainer() {
+        const item = this.focusItem('containers');
+        return item && !item.group ? item : null;
+    },
+    focusStack() {
+        const item = this.focusItem('containers');
+        return item?.group ? item : null;
+    },
+    stack(project) {
+        const members = this.state.containers.filter(c => c.project === project);
+        return members.length ? { id: 'stack:' + project, group: true, project, members } : null;
+    },
+    // Containers the actions apply to: the selected ones, a selected stack standing for all its containers.
+    targets() {
+        if (!inContainers()) return [];
+        const ids = new Set(this.state.selected.containers), out = new Map();
+        for (const c of this.state.containers) if (ids.has(c.id) || ids.has('stack:' + c.project)) out.set(c.id, c);
+        return [...out.values()];
+    },
+    // What Remove… removes in the current view.
+    removable() {
+        const view = this.settings.view;
+        if (view === 'containers') return this.targets();
+        if (!KIND[view]) return [];
+        const ids = new Set(this.state.selected[view]);
+        return (this.state[view] || []).filter(i => ids.has(i.id) && !i.builtin);
+    },
+    label: (view, item) => !item ? '?' : view === 'images' ? Docker.imageTitle(item) : item.name,
+    nameOf: item => !item ? '?' : item.tags ? Docker.imageTitle(item) : item.name || item.id,
+    names: list => list.length === 1 ? list[0].name : list.length + ' containers',
+};
+
+// Alt+1…5 opens a view.
+VIEWS.forEach(([id, title], i) => {
+    App.commands['view' + (i + 1)] = { title, key: 'alt+' + (i + 1), listed: false, run: () => App.commands.view.run(id) };
+});
+
+// Toolbar icons (micro-DSL paths in a 24x24 box centred on 0,0), keyed by command id; the toolbar strokes them.
+const ICONS = {
+    containerStart:   'b; m:-5,-8; l:8,0,-5,8; z; S',
+    containerStop:    'b; rr:-7,-7,14,14,2; S',
+    containerRestart: 'b; a:0,0,7.5,-1,4.4; S; b; m:-5.2,-3; l:-2.3,-7.1,-7,-8.8; S',
+    remove:           'b; m:-8,-6; l:8,-6; m:-3,-6; l:-3,-9,3,-9,3,-6; S; b; m:-6,-6; l:-5,9,5,9,6,-6; S; b; m:-1.5,-2; l:-1.5,5; m:1.5,-2; l:1.5,5; S',
+    showLogs:         'b; rr:-9,-9,18,18,2; S; b; m:-5,-4; l:5,-4; m:-5,0; l:5,0; m:-5,4; l:2,4; S',
+    showStats:        'b; m:-9,-9; l:-9,9,9,9; S; b; m:-6,4; l:-2,-2,2,1,7,-6; S',
+    showExec:         'b; rr:-10,-8,20,16,2; S; b; m:-6,-3; l:-2,0,-6,3; m:0,4; l:5,4; S',
+    showInspect:      'b; m:-3,-9; q:-7,-9,-7,-5; l:-7,-2; q:-7,0,-9,0; q:-7,0,-7,2; l:-7,5; q:-7,9,-3,9; S; ' +
+                      'b; m:3,-9; q:7,-9,7,-5; l:7,-2; q:7,0,9,0; q:7,0,7,2; l:7,5; q:7,9,3,9; S',
+    pull:             'b; m:0,-9; l:0,4; m:-4.5,-0.5; l:0,4,4.5,-0.5; S; b; m:-9,3; l:-9,9,9,9,9,3; S',
+    live:             'b; m:-10,0; l:-5,0,-2,-7,2,7,5,0,10,0; S',
+    refresh:          'b; a:0,0,7.5,0.4,2.8; S; b; a:0,0,7.5,3.55,5.95; S; b; m:6.9,-6.5; l:7,-2.3,3,-2.7; m:-6.9,6.5; l:-7,2.3,-3,2.7; S',
+    sidePanel:        'b; rr:-10,-9,20,18,2; S; b; m:4,-9; l:4,9; S',
+    settings:         'b; a:0,0,3.5; S; b; a:0,0,7.5; S; b; m:0,-10.5; l:0,-7.5; m:0,7.5; l:0,10.5; m:-10.5,0; l:-7.5,0; m:7.5,0; l:10.5,0; ' +
+                      'm:-7.4,-7.4; l:-5.3,-5.3; m:5.3,5.3; l:7.4,7.4; m:7.4,-7.4; l:5.3,-5.3; m:-5.3,5.3; l:-7.4,7.4; S',
+};
+
+// ---------- UI: init() builds it once, refresh() pushes the state into it ----------
+
+App.ui = {
+    init() {
+        this.menuBar = UI.createMenuBar({ menus: App.menus, resolve: ids => App.menuItems(ids) });
+        this.toolbar = UI.createToolbar(App.tools.map(id => {
+            const c = typeof id === 'string' && App.commands[id];
+            return !c ? id : { id, icon: ICONS[id], title: c.title.replace('…', ''), onClick: () => App.run(id),
+                tip: c.title + (c.key ? `  (${UI.formatKey(c.key)})` : '') };
+        }));
+        this.viewTabs = UI.createTabs({ onSelect: id => App.run('view', id) });
+        this.banner = UI.createBanner({ buttons: [{ label: 'Try again', onClick: () => App.run('refresh') }] });
+        this.loginBanner = UI.createBanner({ buttons: [{ label: 'Log in', onClick: () => this.loginWindow.show() }] });
+        this.views = {
+            containers: this.createTableView('containers', this.containerColumns(), this.createContainerDetails(), [
+                (this.groupBox = UI.createCheckbox({ label: 'Stacks', onChange: () => App.run('group') })).node,
+                (this.stoppedBox = UI.createCheckbox({ label: 'Stopped', onChange: () => App.run('stopped') })).node]),
+            images: this.createTableView('images', this.imageColumns(), this.createDetails('images')),
+            volumes: this.createTableView('volumes', this.volumeColumns(), this.createDetails('volumes')),
+            networks: this.createTableView('networks', this.networkColumns(), this.createDetails('networks')),
+            cleanup: this.createCleanup(),
+        };
+        const content = UI.createNode('div', { className: 'content' }, this.loginBanner, this.banner, Object.values(this.views).map(v => v.node));
+        this.side = this.createSide();
+        this.status = UI.createStatusBar([
+            { id: 'link', title: 'Live updates: click to pause or resume', onClick: () => App.run('live') }, { id: 'counts' }, { id: 'cpu' },
+            { id: 'mem' }, { id: 'temp' }, { spacer: true }, { id: 'busy' },
+            { id: 'plain', title: 'Plain HTTP over the network: the password and the data can be read on the way' },
+            { id: 'updated', title: 'Last update' },
+            { id: 'logout', title: 'Log out', onClick: () => App.run('logout') },
+        ]);
+        this.createWindows();
+        document.body.append(this.menuBar.node, this.toolbar.node, this.viewTabs.node,
+            UI.createNode('div', { className: 'main' }, content, this.side.node), this.status.node);
+
+        document.addEventListener('keydown', e => {
+            const shortcut = UI.keyOf(e).replace(/^backspace$/, 'delete'), id = App.keymap[shortcut];
+            if (!id || document.querySelector('dialog:modal')) return;
+            if (!shortcut.includes('+') && !shortcut.startsWith('f') && e.target.closest?.('input, textarea, select')) return;   // a field's own key
+            e.preventDefault();
+            App.run(id);
+        });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) App.pollLoop(); });
+        [matchMedia('(prefers-color-scheme: light)'), UI.narrow, UI.phone].forEach(m => m.addEventListener('change', () => this.invalidate()));
+        UI.limitContextMenu('input, textarea, select, pre, .log, .readouts, .window-body p, .form-note, .menubar-info');
+    },
+
+    // CORE. Schedules one refresh for the next frame, however many commands run before it.
+    invalidate() {
+        this.frame ||= requestAnimationFrame(() => { this.frame = 0; this.refresh(); });
+    },
+
+    refresh() {
+        const { settings, state } = App, view = settings.view, server = state.server, docker = server?.docker;
+        UI.setTheme(settings.theme);
+        document.title = 'Vivarium' + (docker ? ' — ' + docker.Name : '');
+        this.menuBar.setInfo(docker ? `${docker.Name} · Docker ${docker.ServerVersion} · ${docker.OSType}/${docker.Architecture}` : server?.endpoint || '');
+        this.toolbar.setVisible(settings.toolbar);
+        this.toolbar.update(Object.fromEntries(App.tools.filter(id => App.commands[id]).map(id => {
+            const c = App.commands[id];
+            return [id, { disabled: c.enabled?.() === false, checked: c.checked?.() }];
+        })));
+        this.viewTabs.update(VIEWS.map(([id, title]) => ({ id, title, count: id === 'containers' ? state.containers.filter(Docker.trouble).length : 0 })), view);
+        this.banner.show(state.error);
+        this.loginBanner.show(state.login ? 'The server asks for its password.' : '');
+        Object.entries(this.views).forEach(([id, v]) => { v.node.hidden = id !== view; });
+        if (view === 'cleanup') this.refreshCleanup();
+        else this.refreshTableView(view);
+        this.side.setVisible(App.sideShown());
+        this.side.setEdge(settings.sideLeft ? 'left' : 'right');
+        if (App.sideShown()) this.refreshSide();
+        this.refreshStatus();
+        this.settingsForm.setValue({ ...settings, logTail: String(settings.logTail), chartMinutes: String(settings.chartMinutes),
+            stopTimeout: String(settings.stopTimeout) });
+        if (this.taskWindow.isOpen()) {
+            this.taskTitle.setTitle(state.task.title + (state.task.running ? ' …' : ''));
+            this.taskLog.show(state.task, { wrap: true });
+        }
+    },
+
+    refreshStatus() {
+        const { state, settings } = App, host = state.host, docker = state.server?.docker;
+        const running = state.containers.filter(c => c.state === 'running').length;
+        this.status.setVisible(settings.statusBar);
+        this.status.node.classList.toggle('down', !!state.error || state.login);
+        const cpus = host?.cpus || docker?.NCPU || 1, point = host?.point;
+        this.status.set({
+            link: state.login ? 'Logged out' : state.error ? '⚠ Not connected' : state.live ? '● Live' : '❚❚ Paused',
+            counts: state.server ? `${running} running · ${state.containers.length} containers` : '',
+            cpu: point ? 'CPU ' + Docker.cpu(point[1], cpus, true) : '',
+            mem: point ? `Mem ${Docker.mem(point[2])} / ${Docker.mem(host.memTotal)}` : '',
+            temp: point?.[4] != null ? point[4].toFixed(0) + ' °C' : '',
+            busy: state.busy,
+            plain: location.protocol === 'http:' && !['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ? '⚠ Not encrypted' : '',
+            updated: state.updated ? Docker.clock(state.updated) : '',
+            logout: state.server?.auth && !state.login ? 'Log out' : '',
+        });
+    },
+
+    // ---------- Table views ----------
+
+    // A view: a filter bar and a table above, details below (a split with a border to drag).
+    createTableView(view, columns, details, extra = []) {
+        const filter = UI.createTextInput({ placeholder: 'Filter', onChange: text => App.run('filter', view, text) });
+        const note = UI.createNode('span', { className: 'bar-note' });
+        const table = UI.createTable({
+            columns, emptyText: 'Nothing here',
+            onSelect: (row, e) => App.run(UI.phone.matches && App.state.focus[view] === row.id ? 'deselect' : 'select', view, row, e),      // a phone: a second tap closes the details
+            onOpen: row => App.run('open', view, row),
+            onToggle: row => App.run('toggleStack', row.id),
+            onSort: key => App.run('sort', view, key),
+            onResize: widths => App.run('columns', view, widths),
+            onContext: (row, x, y) => {
+                if (!App.state.selected[view].includes(row.id)) App.run('select', view, row);
+                UI.showMenu(this.rowMenu(view, row), x, y);
+            },
+        });
+        const top = UI.createNode('div', { className: 'view' }, UI.createNode('div', { className: 'bar' }, filter.node, extra,
+            UI.createNode('span', { className: 'bar-spacer' }), note), table);
+        const split = UI.createSplit({ axis: 'y', first: top, second: details.node, fixed: 'second', size: App.settings.detailsHeight, min: 130,
+            onResize: detailsHeight => App.run('configure', { detailsHeight }) });
+        return { node: UI.createNode('div', { className: 'view' }, split), filter, note, table, split, details };
+    },
+
+    refreshTableView(view) {
+        const { state, settings } = App, v = this.views[view], rows = App.rows(view);
+        v.filter.setValue(state.filter[view]);
+        v.split.setSize(settings.detailsHeight);
+        v.table.update(rows, { selected: state.selected[view], sort: settings.sort[view], widths: settings.columns[view] });
+        const open = !UI.phone.matches || !!App.focusItem(view);              // a phone shows the details of a picked row only
+        if (open !== v.open) {
+            v.split.setFixedVisible(v.open = open);
+            if (open && UI.phone.matches) this.scrollToFocus();              // the row may be under them now
+        }
+        if (view === 'containers') {
+            this.groupBox.setValue(settings.group);
+            this.stoppedBox.setValue(settings.stopped);
+            const up = state.containers.filter(c => c.state === 'running').length;
+            UI.setText(v.note, `${up} running of ${state.containers.length}`);
+            this.refreshContainerDetails();
+        } else {
+            const list = state[view];
+            UI.setText(v.note, list ? `${list.length} ${view}` : state.loading[view] ? 'Loading…' : '');
+            this.refreshDetails(view);
+        }
+    },
+
+    focusFilter() {
+        const v = this.views[App.settings.view];
+        v?.filter?.input.focus();
+        v?.filter?.input.select();
+    },
+    scrollToFocus() {
+        const id = App.state.focus[App.settings.view];
+        this.views[App.settings.view]?.node.querySelector(`tr[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+    },
+
+    containerColumns() {
+        const cpus = () => App.state.host?.cpus || App.state.server?.docker?.NCPU || 1;
+        const memTotal = () => App.state.host?.memTotal || App.state.server?.docker?.MemTotal || 0;
+        const level = f => f > 0.9 ? 'high' : f > 0.7 ? 'warn' : '';
+        const cpuCell = cores => cores == null ? '' : { text: Docker.cpu(cores, cpus(), App.settings.cpuOfHost), className: 'num',
+            bar: cores / cpus(), level: level(cores / cpus()) };
+        const memCell = (used, limit, counted) => {
+            if (used == null) return counted ? { text: '–', className: 'num dim', title: 'The kernel of the server does not count the memory of containers' } : '';
+            const top = limit && limit < memTotal() * 0.98 ? limit : memTotal();
+            return { text: Docker.mem(used), className: 'num', bar: top ? used / top : 0, level: level(top ? used / top : 0),
+                title: limit && limit < memTotal() * 0.98 ? `${Docker.mem(used)} of the limit ${Docker.mem(limit)}` : Docker.mem(used) };
+        };
+        const pair = (a, b, names) => a == null ? '' : { text: `${Docker.short(a)} / ${Docker.short(b)}`, className: 'num',
+            title: `${names[0]} ${Docker.rate(a)}\n${names[1]} ${Docker.rate(b)}` };
+        return [
+            { key: 'name', title: 'Name', cell: r => r.group
+                ? { arrow: r.open, text: r.project, tags: [`${r.running}/${r.count}`], title: `Stack ${r.project}: ${r.running} of ${r.count} running` }
+                : { dot: Docker.stateClass(r.c), text: r.c.name, className: r.depth ? 'indent' : '', title: `${r.c.name}\n${r.c.status}` } },
+            { key: 'image', title: 'Image', wide: true, width: '22%', cell: r => r.group ? '' : { text: r.c.image, className: 'dim' } },
+            { key: 'status', title: 'Status', wide: true, width: '180px', cell: r => r.group ? '' : { text: r.c.status,
+                className: Docker.trouble(r.c) ? 'bad' : Docker.isUp(r.c) ? '' : 'dim' } },
+            { key: 'cpu', title: 'CPU', width: '78px', align: 'right', cell: r => r.group ? cpuCell(r.running ? r.cpu : null) : cpuCell(r.s?.[1]) },
+            { key: 'mem', title: 'Memory', width: '92px', align: 'right', cell: r => r.group ? memCell(r.running ? r.mem : null, 0, r.cpu != null) : memCell(r.s?.[2], r.s?.[3], r.s) },
+            { key: 'net', title: 'Net in / out', wide: true, width: '104px', align: 'right', cell: r => r.group ? '' : pair(r.s?.[4], r.s?.[5], ['in', 'out']) },
+            { key: 'io', title: 'Disk r / w', wide: true, width: '104px', align: 'right', cell: r => r.group ? '' : pair(r.s?.[6], r.s?.[7], ['read', 'write']) },
+            { key: 'ports', title: 'Ports', width: '150px', cell: r => r.group ? '' : { links: Docker.ports(r.c, location.hostname),
+                title: r.c.ports.map(([i, o, t]) => o ? `${o} → ${i}/${t}` : `${i}/${t}`).join('\n') } },
+        ];
+    },
+    imageColumns() {
+        const now = () => App.state.updated || Date.now() / 1000;
+        return [
+            { key: 'name', title: 'Image', cell: i => ({ text: Docker.imageTitle(i), className: i.dangling ? 'dim' : '',
+                tags: [...i.tags.slice(1).map(t => t.split(':').pop()), ...(i.dangling ? ['dangling'] : [])], title: [...i.tags, i.repo].join('\n') }) },
+            { key: 'id', title: 'ID', wide: true, width: '110px', cell: i => ({ text: Docker.shortId(i.id), className: 'num dim' }) },
+            { key: 'created', title: 'Created', wide: true, width: '110px', cell: i => ({ text: Docker.ago(i.created, now()), className: 'dim' }) },
+            { key: 'size', title: 'Size', width: '90px', align: 'right', cell: i => ({ text: Docker.size(i.size), className: 'num' }) },
+            { key: 'used', title: 'Used by', width: '28%', cell: i => i.containers.length ? i.containers.join(', ') : { text: 'unused', className: 'dim' } },
+        ];
+    },
+    volumeColumns() {
+        const now = () => App.state.updated || Date.now() / 1000;
+        return [
+            { key: 'name', title: 'Volume', cell: v => ({ text: v.anonymous ? Docker.shortId(v.name) : v.name, title: v.name,
+                tags: [v.anonymous && 'anonymous', v.project].filter(Boolean) }) },
+            { key: 'driver', title: 'Driver', wide: true, width: '80px', cell: v => ({ text: v.driver, className: 'dim' }) },
+            { key: 'size', title: 'Size', width: '90px', align: 'right', cell: v => {
+                const size = App.state.df?.volumes[v.name]?.[0];
+                return { text: size == null ? (App.state.loading.df ? '…' : '') : Docker.size(size), className: 'num' };
+            } },
+            { key: 'used', title: 'Used by', width: '30%', cell: v => v.containers.length ? v.containers.join(', ') : { text: 'unused', className: 'dim' } },
+            { key: 'created', title: 'Created', wide: true, width: '110px', cell: v => ({ text: Docker.ago(v.created, now()), className: 'dim' }) },
+        ];
+    },
+    networkColumns() {
+        return [
+            { key: 'name', title: 'Network', cell: n => ({ text: n.name, tags: [n.builtin && 'built-in', n.internal && 'internal', n.project].filter(Boolean) }) },
+            { key: 'driver', title: 'Driver', wide: true, width: '80px', cell: n => ({ text: n.driver, className: 'dim' }) },
+            { key: 'subnet', title: 'Subnet', wide: true, width: '140px', cell: n => ({ text: n.subnets.join(', '), className: 'num' }) },
+            { key: 'gateway', title: 'Gateway', wide: true, width: '120px', cell: n => ({ text: n.gateways.join(', '), className: 'num dim' }) },
+            { key: 'used', title: 'Containers', width: '30%', cell: n => n.containers.length ? n.containers.map(c => c[0]).join(', ') : { text: 'none', className: 'dim' } },
+        ];
+    },
+
+    // Context menu of a row; the row is selected first, so commands see it.
+    rowMenu(view, row) {
+        const copy = (title, text) => App.menuItem(title, 'copy', text);
+        if (view === 'containers' && row.group) return [...App.menuItems(['stackStart', 'stackStop', 'stackRestart', '-', 'stackPull', 'stackUp', 'stackDown']),
+            '-', copy('Copy folder path', row.members[0]?.c.workdir || '')];
+        if (view === 'containers') {
+            const c = row.c, links = Docker.ports(c, location.hostname, 9).filter(l => l.href);
+            return [...App.menuItems(['containerStart', 'containerStop', 'containerRestart', 'containerPause', 'containerResume', 'containerKill', '-',
+                'showLogs', 'showStats', 'showExec', 'showInspect']),
+                ...(links.length ? ['-', ...links.map(l => App.menuItem('Open ' + l.href, 'openUrl', l.href))] : []),
+                '-', copy('Copy name', c.name), copy('Copy ID', c.id), '-', ...App.menuItems(['containerRename', 'containerPolicy', 'remove'])];
+        }
+        if (view === 'images') return [...App.menuItems(['imageUpdate', 'showInspect']), '-', copy('Copy name', Docker.imageTitle(row)),
+            copy('Copy ID', row.id), '-', ...App.menuItems(['remove'])];
+        if (view === 'volumes') return [...App.menuItems(['showInspect']), '-', copy('Copy name', row.name), copy('Copy mount point', row.mountpoint),
+            '-', ...App.menuItems(['remove'])];
+        return [...App.menuItems(['showInspect']), '-', copy('Copy name', row.name), copy('Copy ID', row.id), '-', ...App.menuItems(['remove'])];
+    },
+
+    // ---------- Details ----------
+
+    // Options of a table that is only read (processes, layers): its text can be selected, a right click copies.
+    textTable(id) {
+        const copy = (title, text, label) => text ? [App.menuItem(title, 'copy', text, label)] : [];
+        return { selectText: true, onResize: widths => App.run('columns', id, widths),
+            onContext: (_, x, y, { cell, row, table }) => UI.showMenu([...copy('Copy selection', getSelection().toString(), 'Selection copied'),
+                ...copy('Copy cell', cell), ...copy('Copy row', row, 'Row copied'), ...copy('Copy table', table, 'Table copied')], x, y) };
+    },
+
+    // Details below a table: a tab per pane of DETAILS[view]; only the active pane is refreshed.
+    createDetails(view, panes = {}) {
+        const info = UI.createReadouts();
+        info.node.classList.add('props');
+        const inspect = UI.createNode('pre', { className: 'output' });
+        panes = { info: { node: UI.createNode('div', { className: 'pane-body' }, UI.createNode('div', { className: 'pane-scroll' }, info.node)) },
+            inspect: { node: UI.createNode('div', { className: 'pane-body' }, inspect) }, ...panes };
+        if (view === 'images') {
+            this.layersTable = UI.createTable({ ...this.textTable('layers'), columns: [
+                { key: 'created', title: 'Created', wide: true, width: '110px', cell: l => ({ text: Docker.ago(l.created, App.state.updated), className: 'dim' }) },
+                { key: 'size', title: 'Size', width: '90px', align: 'right', cell: l => ({ text: Docker.size(l.size), className: 'num' }) },
+                { key: 'by', title: 'Created by', cell: l => ({ text: l.by.replace(/^\/bin\/sh -c (#\(nop\) )?/, ''), className: 'num' }) },
+            ] });
+            panes.layers = { node: UI.createNode('div', { className: 'pane-body' }, this.layersTable) };
+        }
+        const tabs = UI.createTabs({ onSelect: id => App.run('tab', view, id) });
+        const empty = UI.createNode('div', { className: 'empty-hint' });
+        const node = UI.createNode('div', { className: 'details' }, tabs, UI.createNode('div', { className: 'details-body' },
+            Object.values(panes).map(p => p.node), empty));
+        return { node, tabs, panes, empty, info, inspect };
+    },
+
+    // Shows the tabs and the active pane of a details area; returns the active tab ('' without a row).
+    showDetails(d, view, item) {
+        const active = App.settings.tab[view];
+        d.tabs.node.hidden = !item;
+        UI.setText(d.empty, item ? '' : 'Select a row');
+        d.tabs.update(DETAILS[view].map(([id, title]) => ({ id, title })), active);
+        Object.entries(d.panes).forEach(([id, p]) => { p.node.hidden = !item || id !== active; });
+        return item ? active : '';
+    },
+
+    // Info and Inspect of any view; data = inspect JSON (or { error }).
+    showInspect(d, tab, data, rows) {
+        if (tab === 'info') d.info.update(!data ? [['', 'Loading…']] : data.error ? [['Error', data.error]] : rows(data));
+        if (tab === 'inspect') UI.setText(d.inspect, !data ? 'Loading…' : data.error || JSON.stringify(data, null, 2));
+    },
+
+    refreshDetails(view) {
+        const { state } = App, d = this.views[view].details, item = App.focusItem(view);
+        const tab = this.showDetails(d, view, item), data = state.detail.key === KIND[view] + ':' + item?.id ? state.detail : {};
+        if (!tab) return;
+        const rows = { images: x => Docker.imageInfo(x, item), volumes: x => Docker.volumeInfo(x, item, state.df?.volumes[item.name]?.[0]),
+            networks: x => Docker.networkInfo(x, item) }[view];
+        this.showInspect(d, tab, data.inspect, rows);
+        if (tab === 'layers') this.layersTable.update((data.layers || []).map((l, i) => ({ ...l, id: i })), { widths: App.settings.columns.layers });
+    },
+
+    createContainerDetails() {
+        const log = this.logView = createLogView();
+        const check = (label, name) => UI.createCheckbox({ label, onChange: v => App.run('logOption', { [name]: v }) });
+        this.logControls = {
+            logFollow: check('Follow', 'logFollow'), logTime: check('Time', 'logTime'), logWrap: check('Wrap', 'logWrap'),
+            logTail: UI.createSelect({ options: [[100, 'Last 100'], [500, 'Last 500'], [2000, 'Last 2000'], [10000, 'Last 10000']],
+                onChange: v => App.run('logOption', { logTail: +v }) }),
+        };
+        this.logFilter = UI.createTextInput({ placeholder: 'Filter lines', onChange: text => App.run('logFilter', text) });
+        this.logNote = UI.createNode('span', { className: 'bar-note' });
+        const logs = UI.createNode('div', { className: 'pane-body' }, UI.createNode('div', { className: 'bar' },
+            Object.values(this.logControls).map(c => c.node), this.logFilter.node, UI.createNode('span', { className: 'bar-spacer' }), this.logNote,
+            UI.createButton({ label: 'Clear', small: true, onClick: () => App.run('clearLog') }),
+            UI.createButton({ label: 'Download', small: true, title: 'The whole log as a text file', onClick: () => App.run('downloadLog') })), log);
+
+        const cpuFormat = v => Docker.cpu(v, App.state.host?.cpus || App.state.server?.docker?.NCPU || 1, App.settings.cpuOfHost);
+        this.charts = {
+            cpu: UI.createChart({ title: 'CPU', series: [{ label: '', color: '#3d8bfd' }], format: cpuFormat, height: 110 }),
+            mem: UI.createChart({ title: 'Memory', series: [{ label: '', color: '#c678dd' }], format: Docker.mem, height: 110 }),
+            net: UI.createChart({ title: 'Network', series: [{ label: 'in', color: '#23d18b' }, { label: 'out', color: '#e5c07b' }], format: Docker.rate, height: 110 }),
+            io: UI.createChart({ title: 'Disk', series: [{ label: 'read', color: '#29b8db' }, { label: 'write', color: '#f48771' }], format: Docker.rate, height: 110 }),
+        };
+        const stats = UI.createNode('div', { className: 'pane-body' }, UI.createNode('div', { className: 'charts' }, Object.values(this.charts).map(c => c.node)));
+
+        this.topBox = UI.createNode('div', { className: 'pane-body' });
+        this.topKey = '';
+
+        this.execView = createLogView();
+        this.execInput = UI.createTextInput({ placeholder: 'Command, e.g. ls -la /data', onChange: text => App.run('execInput', text) });
+        this.execInput.input.addEventListener('keydown', e => {
+            if (e.key === 'Enter') { e.preventDefault(); App.run('execRun'); }
+            else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); App.run('execBack', e.key === 'ArrowUp' ? 1 : -1); }
+        });
+        this.execShell = UI.createSelect({ options: [['sh', 'sh -c'], ['bash', 'bash -c']], onChange: shell => App.run('configure', { shell }) });
+        this.execButtons = {
+            run: UI.createButton({ label: 'Run', kind: 'primary', small: true, onClick: () => App.run('execRun') }),
+            stop: UI.createButton({ label: 'Stop', small: true, onClick: () => App.run('execStop') }),
+        };
+        const exec = UI.createNode('div', { className: 'pane-body' }, this.execView, UI.createNode('div', { className: 'exec-row' },
+            this.execShell.node, this.execInput.node, this.execButtons.run.node, this.execButtons.stop.node,
+            UI.createButton({ label: 'Clear', small: true, onClick: () => App.run('execClear') })));
+
+        const d = this.createDetails('containers', { logs: { node: logs }, stats: { node: stats }, top: { node: this.topBox }, exec: { node: exec } });
+        this.stackInfo = UI.createReadouts();
+        this.stackInfo.node.classList.add('props');
+        const button = (label, id) => UI.createButton({ label, small: true, onClick: () => App.run(id) });
+        this.stackPane = UI.createNode('div', { className: 'pane-scroll' }, UI.createNode('div', { className: 'stack-buttons' },
+            button('Start', 'stackStart'), button('Stop', 'stackStop'), button('Restart', 'stackRestart'),
+            (this.composeButtons = [button('Pull images', 'stackPull'), button('Up', 'stackUp'), button('Down…', 'stackDown')]).map(b => b.node)),
+            this.stackInfo.node);
+        d.node.lastChild.append(this.stackPane);
+        return d;
+    },
+
+    refreshContainerDetails() {
+        const { state, settings } = App, d = this.views.containers.details, item = App.focusItem('containers');
+        this.stackPane.hidden = !item?.group;
+        const tab = this.showDetails(d, 'containers', item?.group ? null : item);
+        if (item?.group) {
+            UI.setText(d.empty, '');
+            const first = item.members[0], compose = state.server?.compose;
+            this.composeButtons.forEach(b => b.setDisabled(!compose));
+            this.stackInfo.update([['Stack', item.project], ['Folder', first.workdir || '?'], ['Compose files', first.files.split(',').join('\n')],
+                ['Containers', item.members.map(c => `${c.name}  ${c.status}`).join('\n')], ['docker compose', compose || 'not found on the server']]);
+            return;
+        }
+        if (!tab) return;
+        const data = state.detail.key === 'container:' + item.id ? state.detail : {};
+        if (tab === 'logs') {
+            Object.entries(this.logControls).forEach(([name, c]) => c.setValue(name === 'logTail' ? String(settings.logTail) : settings[name]));
+            this.logFilter.setValue(state.logFilter);
+            const log = state.logs.id === item.id ? state.logs : { lines: [], dropped: 0 };
+            UI.setText(this.logNote, log.running ? (settings.logFollow ? 'following' : 'loading…') : log.lines.length ? 'end of log' : '');
+            this.logView.show(log, { filter: state.logFilter, timestamps: settings.logTime, wrap: settings.logWrap,
+                empty: log.running ? '' : 'No log lines' });
+        } else if (tab === 'stats') {
+            const points = state.points[item.id] || [], to = state.updated, from = to - settings.chartMinutes * 60, live = !!state.stats[item.id];
+            const visible = points.filter(p => p[0] >= from);
+            const memTotal = state.host?.memTotal || state.server?.docker?.MemTotal || 0, limit = visible[visible.length - 1]?.[3];
+            this.charts.cpu.update(visible.map(p => [p[0], p[1]]), { from, to, live });
+            this.charts.mem.update(visible.map(p => [p[0], p[2]]), { from, to, live, max: limit && limit < memTotal * 0.98 ? limit : 0 });
+            this.charts.net.update(visible.map(p => [p[0], p[4], p[5]]), { from, to, live });
+            this.charts.io.update(visible.map(p => [p[0], p[6], p[7]]), { from, to, live });
+        } else if (tab === 'top') {
+            this.showTop(data.top);
+        } else if (tab === 'exec') {
+            const ex = state.exec;
+            this.execView.show(ex.id === item.id ? ex : { lines: [], dropped: 0 }, { wrap: true,
+                empty: Docker.isUp(item) ? 'Runs one command in the container (no terminal); ↑ ↓ go through the history' : 'The container is not running' });
+            this.execInput.setValue(ex.input);
+            this.execShell.setValue(settings.shell);
+            this.execButtons.run.setDisabled(App.commands.execRun.enabled() === false);
+            this.execButtons.stop.setDisabled(!ex.running);
+        } else {
+            this.showInspect(d, tab, data.inspect, Docker.containerInfo);
+        }
+    },
+
+    // Processes: the table is made again when the columns of `ps` change.
+    showTop(top) {
+        if (!top || top.error) {
+            this.topKey = '';
+            this.topBox.replaceChildren(UI.createNode('div', { className: 'pane-scroll hint' }, top?.error || 'Loading…'));
+            return;
+        }
+        const key = top.titles.join('|');
+        if (key !== this.topKey) {
+            this.topKey = key;
+            const columns = top.titles.map((t, i) => {
+                const num = /^(PID|PPID|%CPU|%MEM|VSZ|RSS|C)$/.test(t);
+                return { key: t, title: t, align: num ? 'right' : '', cell: p => ({ text: p.cells[i], className: num ? 'num' : '' }),
+                    width: t === 'COMMAND' || t === 'CMD' ? '' : /^(USER|UID|START|STIME|TIME|STAT|TTY)$/.test(t) ? '70px' : '64px' };
+            });
+            this.topTable = UI.createTable({ ...this.textTable('top'), columns });
+            this.topBox.replaceChildren(this.topTable.node);
+        }
+        this.topTable.update(top.processes.map((cells, i) => ({ id: cells[1] || i, cells })), { widths: App.settings.columns.top });
+    },
+
+    // ---------- Cleanup ----------
+
+    createCleanup() {
+        this.cards = {};
+        const card = (id, title) => {
+            const size = UI.createNode('div', { className: 'card-size' }), note = UI.createNode('div', { className: 'card-note' });
+            this.cards[id] = { size, note };
+            return UI.createNode('div', { className: 'card' }, UI.createNode('div', { className: 'card-title' }, title), size, note);
+        };
+        const now = () => App.state.updated || Date.now() / 1000;
+        this.cleanTables = {};
+        this.cleanButtons = {};
+        const section = (kind, title, columns, extra = []) => {
+            const table = this.cleanTables[kind] = UI.createTable({ columns, checks: true, emptyText: 'Nothing unused',
+                onCheck: (ids, checked) => App.run('pick', kind, ids, checked),
+                onResize: widths => App.run('columns', 'unused-' + kind, widths),
+                onSelect: row => App.run('pick', kind, [row.id], !App.state.picks[kind].includes(row.id)) });
+            const remove = this.cleanButtons[kind] = UI.createButton({ label: 'Remove picked', kind: 'danger', small: true, onClick: () => App.run('removePicked', kind) });
+            return UI.createSection({ id: kind, title, content: [table, UI.createNode('div', { className: 'row-actions' }, remove.node, extra)] });
+        };
+        this.buildNote = UI.createNode('span', { className: 'hint' });
+        this.buildAll = UI.createSelect({ options: [['', 'Dangling cache only'], ['all', 'All unused cache']],
+            onChange: v => App.run('configure', { buildAll: v === 'all' }) });
+        this.buildAge = UI.createSelect({ options: [['', 'of any age'], ['1d', 'older than 1 day'], ['7d', 'older than 7 days'], ['30d', 'older than 30 days']],
+            onChange: buildAge => App.run('configure', { buildAge }) });
+        const build = UI.createSection({ id: 'build', title: 'Build cache', content: [this.buildNote, UI.createNode('div', { className: 'row-actions' },
+            this.buildAll.node, this.buildAge.node, UI.createButton({ label: 'Remove', kind: 'danger', small: true, onClick: () => App.run('pruneBuild',
+                { all: App.settings.buildAll, until: App.settings.buildAge },
+                `Remove the ${App.settings.buildAll ? 'unused' : 'dangling'} build cache${App.settings.buildAge ? ' older than ' + App.settings.buildAge : ''}?`) }).node)] });
+        const pick = (kind, label, test) => UI.createButton({ label, small: true,
+            onClick: () => App.run('pickAll', kind, Docker.unused(App.state)[kind].filter(test).map(i => i.id)) }).node;
+        const sizeCol = { key: 'size', title: 'Size', width: '90px', align: 'right', cell: x => ({ text: x.size == null ? '' : Docker.size(x.size), className: 'num' }) };
+        const refresh = UI.createButton({ label: 'Calculate again', small: true, onClick: () => App.run('refresh') });
+        this.dfNote = UI.createNode('span', { className: 'hint' });
+        const node = UI.createNode('div', { className: 'view' }, UI.createNode('div', { className: 'page' },
+            UI.createNode('div', { className: 'cards' }, card('images', 'Images'), card('containers', 'Containers'), card('volumes', 'Volumes'), card('build', 'Build cache')),
+            UI.createNode('div', { className: 'row-actions', style: 'margin:-14px 0 22px' }, refresh.node, this.dfNote),
+            build.node,
+            section('containers', 'Stopped containers', [
+                { key: 'name', title: 'Container', cell: c => ({ dot: c.state, text: c.name }) },
+                { key: 'image', title: 'Image', wide: true, width: '30%', cell: c => ({ text: c.image, className: 'dim' }) },
+                { key: 'status', title: 'Status', wide: true, width: '190px', cell: c => ({ text: c.status, className: 'dim' }) }, sizeCol]),
+            section('images', 'Unused images', [
+                { key: 'name', title: 'Image', cell: i => ({ text: Docker.imageTitle(i), tags: i.dangling ? ['dangling'] : [] }) },
+                { key: 'created', title: 'Created', wide: true, width: '110px', cell: i => ({ text: Docker.ago(i.created, now()), className: 'dim' }) },
+                { ...sizeCol, title: 'Own size' }], [pick('images', 'Pick dangling', i => i.dangling), pick('images', 'Pick all', () => true)]),
+            section('volumes', 'Unused volumes', [
+                { key: 'name', title: 'Volume', cell: v => ({ text: v.anonymous ? Docker.shortId(v.name) : v.name, title: v.name,
+                    tags: [v.anonymous && 'anonymous', v.project].filter(Boolean) }) },
+                { key: 'created', title: 'Created', wide: true, width: '110px', cell: v => ({ text: Docker.ago(v.created, now()), className: 'dim' }) }, sizeCol],
+                [pick('volumes', 'Pick anonymous', v => v.anonymous)]),
+            section('networks', 'Unused networks', [
+                { key: 'name', title: 'Network', cell: n => n.name }, { key: 'driver', title: 'Driver', wide: true, width: '90px', cell: n => ({ text: n.driver, className: 'dim' }) },
+                { key: 'subnet', title: 'Subnet', wide: true, width: '160px', cell: n => ({ text: n.subnets.join(', '), className: 'num' }) }])));
+        return { node };
+    },
+
+    refreshCleanup() {
+        const { state, settings } = App, df = state.df, unused = Docker.unused(state);
+        const totals = df && Docker.totals(df);
+        for (const [id, card] of Object.entries(this.cards)) {
+            const t = totals?.[id];
+            UI.setText(card.size, t ? Docker.size(t.total) : state.loading.df ? '…' : '—');
+            UI.setText(card.note, t ? `${t.count} · unused ${Docker.size(t.unused)}` : '');
+        }
+        UI.setText(this.dfNote, state.loading.df ? 'Docker is counting the sizes (it walks the volumes)…' : '');
+        const build = df?.build || [];
+        UI.setText(this.buildNote, df ? `${build.length} entries, ${Docker.size(totals.build.total)}; not in use: ${Docker.size(totals.build.unused)}` : '');
+        this.buildAll.setValue(settings.buildAll ? 'all' : '');
+        this.buildAge.setValue(settings.buildAge);
+        for (const [kind, table] of Object.entries(this.cleanTables)) {
+            const rows = unused[kind].sort((a, b) => (b.size ?? 0) - (a.size ?? 0)), picks = state.picks[kind].filter(id => rows.some(r => r.id === id));
+            table.update(rows, { selected: picks, widths: settings.columns['unused-' + kind] });
+            const size = rows.filter(r => picks.includes(r.id)).reduce((t, r) => t + (r.size || 0), 0);
+            this.cleanButtons[kind].setLabel(picks.length ? `Remove ${picks.length} picked${size ? ' · ' + Docker.size(size) : ''}` : 'Remove picked');
+            this.cleanButtons[kind].setDisabled(!picks.length);
+        }
+    },
+
+    // ---------- Side panel ----------
+
+    createSide() {
+        const cpuFormat = v => Docker.cpu(v, App.state.host?.cpus || 1, true);
+        this.hostCharts = {
+            cpu: UI.createChart({ title: 'CPU', series: [{ label: '', color: '#3d8bfd' }], format: cpuFormat, height: 54 }),
+            mem: UI.createChart({ title: 'Memory', series: [{ label: '', color: '#c678dd' }], format: Docker.mem, height: 54 }),
+        };
+        this.hostInfo = UI.createReadouts();
+        this.hostNote = UI.createNode('div', { className: 'hint' });
+        this.dockerInfo = UI.createReadouts();
+        this.diskInfo = UI.createReadouts();
+        this.events = UI.createList({ emptyText: 'No events yet',
+            render: e => ({ title: Docker.eventText(e), detail: Docker.clock(e.time), color: Docker.eventColor(e),
+                tooltip: `${Docker.date(e.time)}\n${e.type} ${e.action}\n${e.name}` }),
+            onSelect: e => { if (e.type === 'container') App.run('reveal', e.actor); } });
+        const recount = UI.createButton({ label: '↻', kind: 'icon', title: 'Calculate again', onClick: () => App.run('diskUsage') });
+        return UI.createSidePanel({
+            layout: App.settings.side,
+            onLayout: side => App.run('configure', { side }),
+            sections: [
+                UI.createSection({ id: 'host', title: 'Host', content: [this.hostCharts.cpu, this.hostCharts.mem, this.hostInfo, this.hostNote] }),
+                UI.createSection({ id: 'disk', title: 'Disk usage', actions: [recount], content: this.diskInfo }),
+                UI.createSection({ id: 'events', title: 'Events', content: this.events }),
+                UI.createSection({ id: 'docker', title: 'Docker', content: this.dockerInfo }),
+            ],
+        });
+    },
+
+    refreshSide() {
+        const { state, settings } = App, host = state.host, docker = state.server?.docker, df = state.df;
+        const to = state.updated, from = to - settings.chartMinutes * 60, points = state.hostPoints.filter(p => p[0] >= from);
+        this.hostCharts.cpu.node.hidden = this.hostCharts.mem.node.hidden = !host;
+        if (host) {
+            this.hostCharts.cpu.update(points.map(p => [p[0], p[1]]), { from, to, max: host.cpus });
+            this.hostCharts.mem.update(points.map(p => [p[0], p[2]]), { from, to, max: host.memTotal });
+            const p = host.point;
+            this.hostInfo.update([
+                ['Load', host.load.map(x => x.toFixed(2)).join('  ')],
+                ['Swap', p ? `${Docker.mem(p[3])} / ${Docker.mem(host.swapTotal)}` : ''],
+                ['Temperature', p?.[4] != null ? p[4].toFixed(1) + ' °C' : '—'],
+                ['Disk', `${Docker.size(host.disk.used)} / ${Docker.size(host.disk.total)}`],
+                ['Uptime', Docker.duration(host.uptime)],
+            ]);
+        } else {
+            this.hostInfo.update(docker ? [['CPUs', String(docker.NCPU)], ['Memory', Docker.mem(docker.MemTotal)]] : []);
+        }
+        UI.setText(this.hostNote, state.server && !host ? 'No host load here: the server is not on the Docker host (or not on Linux).' : '');
+        const totals = df && Docker.totals(df);
+        this.diskInfo.update(totals ? Object.entries({ Images: totals.images, Containers: totals.containers, Volumes: totals.volumes, 'Build cache': totals.build })
+            .map(([name, t]) => [name, `${Docker.size(t.total)} · ${Docker.size(t.unused)} unused`]) : [['', state.loading.df ? 'Counting…' : '—']]);
+        this.events.update(state.events.map(e => ({ ...e, actor: e.id, id: e.seq })));
+        this.dockerInfo.update(docker ? [
+            ['Engine', `${docker.ServerVersion} · API ${docker.ApiVersion}`], ['OS', docker.OperatingSystem], ['Kernel', docker.KernelVersion],
+            ['CPUs · memory', `${docker.NCPU} · ${Docker.mem(docker.MemTotal)}`], ['Storage', docker.Driver], ['Root', docker.DockerRootDir],
+            ['Cgroup', `v${docker.CgroupVersion} ${docker.CgroupDriver}`], ['Logging', docker.LoggingDriver], ['Compose', state.server.compose || '—'],
+            ['Endpoint', state.server.endpoint], ['Server', state.server.server],
+        ] : []);
+    },
+
+    // ---------- Windows ----------
+
+    createWindows() {
+        this.settingsForm = UI.createForm({
+            fields: {
+                theme:        UI.createSelect({ label: 'Theme', options: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'System']] }),
+                logTail:      UI.createSelect({ label: 'Log lines', options: [[100, '100'], [500, '500'], [2000, '2000'], [10000, '10000']] }),
+                chartMinutes: UI.createSelect({ label: 'Charts', options: [[5, 'last 5 min'], [15, 'last 15 min'], [30, 'last 30 min']] }),
+                stopTimeout:  UI.createSelect({ label: 'Stop waits', options: [[0, '0 s (kill at once)'], [5, '5 s'], [10, '10 s'], [30, '30 s'], [60, '60 s']] }),
+                shell:        UI.createSelect({ label: 'Exec shell', options: [['sh', 'sh -c'], ['bash', 'bash -c']] }),
+                cpuOfHost:    UI.createCheckbox({ label: 'CPU as % of the whole host (else % of one core, as docker stats)' }),
+                group:        UI.createCheckbox({ label: 'Group containers by stack' }),
+                stopped:      UI.createCheckbox({ label: 'Show stopped containers' }),
+                toolbar:      UI.createCheckbox({ label: 'Show toolbar' }),
+                sidePanel:    UI.createCheckbox({ label: 'Show side panel' }),
+                sideLeft:     UI.createCheckbox({ label: 'Side panel on the left' }),
+                statusBar:    UI.createCheckbox({ label: 'Show status bar' }),
+            },
+            note: 'Settings are kept in this browser.',
+            onChange: values => App.run('settingsForm', values),
+        });
+        this.settingsWindow = UI.createWindow({ title: 'Settings', modal: false, content: this.settingsForm });
+
+        const keys = Object.values(App.commands).filter(c => c.key && c.listed !== false).map(c => [c.title.replace('…', ''), UI.formatKey(c.key)]);
+        keys.push(['Views', UI.formatKey('alt+1') + '…' + UI.formatKey('alt+5')], ['Next / previous row', '↓ ↑']);
+        this.shortcutsWindow = UI.createWindow({ title: 'Keyboard shortcuts', modal: false, content: UI.createReadouts({ rows: keys }) });
+
+        const icon = UI.createIconCanvas({ width: 64, height: 64, source:
+            'f:#0b3a5c; s:#3d8bfd; w:2; b; rr:-24,-6,48,22,5; F; S; ' +
+            'b; rr:-18,-18,10,10,1; S; b; rr:-6,-18,10,10,1; S; b; rr:6,-18,10,10,1; S; b; rr:-12,-30,10,10,1; S; b; rr:0,-30,10,10,1; S;' +
+            's:#d4d4d4; w:1.5; b; m:-16,6; l:-4,6; m:-16,11; l:6,11; S' });
+        this.aboutWindow = UI.createWindow({ title: 'About', modal: false, content: UI.createNode('div', { className: 'about' }, icon,
+            UI.createNode('div', {}, UI.createNode('b', {}, 'Vivarium'), UI.createNode('br'), 'Docker in the browser: containers, load, logs, cleanup.',
+                UI.createNode('br'), 'Python standard library + one HTML page.')) });
+
+        this.password = UI.createPasswordInput({ label: 'Password' });
+        this.loginWindow = UI.createWindow({ title: 'Log in', content: UI.createForm({ fields: { password: this.password } }), buttons: [
+            { label: 'Log in', primary: true, keep: true, run: () => { const p = this.password.getValue(); this.password.setValue(''); App.run('login', p); } }] });
+
+        this.taskLog = createLogView();
+        this.taskWindow = UI.createWindow({ title: 'Output', modal: false, content: [this.taskLog] });
+        this.taskWindow.node.classList.add('wide');
+        this.taskTitle = { setTitle: text => UI.setText(this.taskWindow.node.querySelector('.window-title span'), text) };
+    },
+
+    // One-off modal dialogs.
+    openRemove(view, items) {
+        const names = items.map(i => App.label(view, i)), what = { containers: 'container', images: 'image', volumes: 'volume', networks: 'network' }[view];
+        const options = {}, fields = {};
+        const running = view === 'containers' ? items.filter(Docker.isUp).length : 0;
+        if (view === 'containers') fields.volumes = UI.createCheckbox({ label: 'Also remove their anonymous volumes' });
+        if (view === 'images') fields.force = UI.createCheckbox({ label: 'Force: also untag images that stopped containers use' });
+        const note = [running && `${running} running: they are stopped first.`, view === 'volumes' && 'The data in them is deleted for good.']
+            .filter(Boolean).join(' ');
+        const form = Object.keys(fields).length && UI.createForm({ fields });
+        UI.createWindow({ title: `Remove ${items.length === 1 ? what : items.length + ' ' + what + 's'}`, content: [
+            UI.createNode('ul', { className: 'names' }, names.slice(0, 30).map(n => UI.createNode('li', {}, n)), names.length > 30 && UI.createNode('li', {}, `and ${names.length - 30} more`)),
+            note && UI.createNode('p', {}, note), form], buttons: [
+            { label: 'Remove', primary: true, run: () => {
+                Object.assign(options, form ? form.getValue() : {});
+                if (view === 'containers') options.force = running > 0;
+                App.run('removeItems', view, items, options);
+            } }, { label: 'Cancel' }] }).show();
+    },
+    openRename(c) {
+        const name = UI.createTextInput({ label: 'Name', value: c.name });
+        UI.createWindow({ title: 'Rename container', content: UI.createForm({ fields: { name } }), buttons: [
+            { label: 'Rename', primary: true, run: () => App.run('rename', c, name.getValue()) }, { label: 'Cancel' }] }).show();
+    },
+    openPolicy(c, current) {
+        const form = UI.createForm({ fields: {
+            policy: UI.createSelect({ label: 'Restart', value: current.Name || 'no', options: [['no', 'never'], ['always', 'always'],
+                ['unless-stopped', 'unless stopped by hand'], ['on-failure', 'on failure']] }),
+            retries: UI.createSelect({ label: 'Tries (on failure)', value: String(current.MaximumRetryCount || 0),
+                options: [['0', 'no limit'], ['1', '1'], ['3', '3'], ['5', '5'], ['10', '10']] }),
+        } });
+        UI.createWindow({ title: 'Restart policy of ' + c.name, content: form, buttons: [
+            { label: 'Apply', primary: true, run: () => { const v = form.getValue(); App.run('policy', c, v.policy, v.retries); } }, { label: 'Cancel' }] }).show();
+    },
+    openPull(image = '') {
+        const name = UI.createTextInput({ label: 'Image', value: typeof image === 'string' ? image : '', placeholder: 'nginx:alpine, ghcr.io/owner/app:1.2' });
+        UI.createWindow({ title: 'Pull image', content: UI.createForm({ fields: { name }, note: 'Public images; a registry login is not supported.' }), buttons: [
+            { label: 'Pull', primary: true, run: () => { if (!name.getValue().trim()) return false; App.run('pullImage', name.getValue().trim()); } },
+            { label: 'Cancel' }] }).show();
+    },
+    focusExec() {
+        requestAnimationFrame(() => this.execInput.input.focus());
+    },
+};
+
+// --- Test Runner (SHARED) ---
+let testCaseNum = 0;
+
+// Deep equality; numbers match within a relative 1e-9, so float results can be written as expected values directly.
+function sameValue(a, b) {
+    if (typeof a === 'number' && typeof b === 'number') {
+        return a === b || Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b)) || (Number.isNaN(a) && Number.isNaN(b));
+    }
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return a === b;
+    const keys = Object.keys(a);
+    return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length && keys.every(k => sameValue(a[k], b[k]));
+}
+
+function testCase(name, actual, expected) {
+    testCaseNum++;
+    if (!sameValue(actual, expected)) throw new Error(`Test ${testCaseNum} FAIL (${name}): expected ${JSON.stringify(expected)}, but got ${JSON.stringify(actual)}`);
+    console.log(`[Test ${testCaseNum}] PASS: ${name}`);
+}
+
+function runTests() {
+    console.log('--- Starting tests ---');
+    testCaseNum = 0;
+
+    testCase('sizes', [0, 999, 1000, 1234567, 15e9, -1].map(Docker.size), ['0 B', '999 B', '1.00 kB', '1.23 MB', '15.0 GB', '—']);
+    testCase('rates in a cell', [0, 512, 9140, 87000, 1.234e6, 15e6].map(Docker.short), ['0', '512', '9.1k', '87k', '1.2M', '15M']);
+    testCase('memory', [1023, 1024, 1536 * 1024 ** 2].map(Docker.mem), ['1023 B', '1.00 KiB', '1.50 GiB']);
+    testCase('cpu: one core, of the host', [Docker.cpu(1.5, 4, false), Docker.cpu(1.5, 4, true), Docker.cpu(0.004, 4, false)], ['150 %', '37.5 %', '0.4 %']);
+    testCase('durations', [5, 600, 7200, 3 * 86400, 20 * 86400, 100 * 86400, 800 * 86400].map(Docker.duration),
+        ['5 s', '10 min', '2 h', '3 d', '2 wk', '3 mo', '2 y']);
+    testCase('zero time', Docker.ago('0001-01-01T00:00:00Z', 1e9), '');
+    testCase('health', ['Up 2 hours (healthy)', 'Up 1 s (health: starting)', 'Exited (0) 1 day ago'].map(Docker.health), ['healthy', 'starting', '']);
+    testCase('ports', Docker.ports({ ports: [[80, 8080, 'tcp'], [53, 53, 'udp'], [9000, 0, 'tcp']] }, 'box'),
+        [{ text: '8080→80', href: 'http://box:8080/' }, { text: '53/udp', href: '' }, { text: '9000/tcp' }]);
+    testCase('ansi', Docker.ansi('a\x1b[1;32mb\x1b[38;5;196mc\x1b[0md\x1b[2K'),
+        [{ text: 'a', cls: '' }, { text: 'b', cls: 'c32 b' }, { text: 'c', cls: 'c32 b' }, { text: 'd', cls: '' }]);
+    testCase('log filter: across colours', Docker.matcher('RRO')('\x1b[31mer\x1b[0mror'), true);
+    testCase('log filter: not in escape codes', Docker.matcher('31m')('\x1b[31mer\x1b[0mror'), false);
+    const log = { lines: [[1, '', 'a'], [1, '', 'b']], dropped: 0 };
+    Docker.addLines(log, [[1, '', 'c'], [1, '', 'd']], 3);
+    testCase('log keeps the newest lines', [log.lines.map(l => l[2]), log.dropped], [['b', 'c', 'd'], 1]);
+    testCase('points: only newer ones', Docker.addPoints([[1, 0], [2, 0]], [[2, 1], [3, 1]], 2), [[2, 0], [3, 1]]);
+
+    const c = (name, project, state, cpu) => ({ id: name, name, image: 'img', project, state, status: '', ports: [], cpu });
+    const list = [c('web', 'shop', 'running'), c('db', 'shop', 'running'), c('solo', '', 'running'), c('old', '', 'exited')];
+    const stats = { web: [0, 0.5, 100], db: [0, 0.1, 300], solo: [0, 0.4, 50] };
+    const rows = (opts = {}) => Docker.containerRows(list, stats, { group: true, stopped: true, filter: '', sort: { key: 'name' }, closed: [], ...opts })
+        .map(r => r.group ? `[${r.project} ${r.running}/${r.count}]` : (r.depth ? '  ' : '') + r.c.name);
+    testCase('rows: stacks among single containers', rows(), ['old', '[shop 2/2]', '  db', '  web', 'solo']);
+    testCase('rows: by CPU, a stack by its sum', rows({ sort: { key: 'cpu', desc: true } }), ['[shop 2/2]', '  web', '  db', 'solo', 'old']);
+    const sums = s => { const g = Docker.containerRows(list, s, { group: true, stopped: true, filter: '', sort: { key: 'mem' }, closed: [] }).find(r => r.group); return [g.cpu, g.mem]; };
+    testCase('rows: sums of a stack, memory not counted, no numbers yet', [sums(stats), sums({ web: [0, 0.5, null] }), sums({})], [[0.6, 400], [0.5, null], [null, null]]);
+    testCase('rows: closed stack, no stopped', rows({ closed: ['stack:shop'], stopped: false }), ['[shop 2/2]', 'solo']);
+    testCase('rows: filter by stack name', rows({ filter: 'SHO' }), ['[shop 2/2]', '  db', '  web']);
+    testCase('rows: flat', rows({ group: false }), ['db', 'old', 'solo', 'web']);
+
+    const df = { layers: 1000, images: { a: [600, 100, 1], b: [400, 100, 0] }, containers: { x: [10, 'running'], y: [5, 'exited'] },
+        volumes: { v: [50, 1], w: [30, 0], z: [-1, 0] }, build: [{ size: 7, inUse: false }, { size: 3, inUse: true }] };
+    testCase('df totals', Docker.totals(df), { images: { count: 2, total: 1000, unused: 500 }, containers: { count: 2, total: 15, unused: 5 },
+        volumes: { count: 3, total: 80, unused: 30 }, build: { count: 2, total: 10, unused: 7 } });
+    const unused = Docker.unused({ containers: list, df, images: [{ id: 'a', containers: ['web'] }, { id: 'b', containers: [], size: 400 }],
+        volumes: [{ name: 'w', containers: [] }], networks: [{ name: 'bridge', builtin: true, containers: [] }, { name: 'n', containers: [] }] });
+    testCase('unused', [unused.containers.map(x => x.id), unused.images.map(x => [x.id, x.size]), unused.volumes.map(x => x.size), unused.networks.map(x => x.name)],
+        [['old'], [['b', 300]], [30], ['n']]);
+    testCase('pull lines', Docker.pullLines({ l1: ['Downloading', 50, 200] }, [[0, '', 'Digest: x']]), [[1, '', 'l1  Downloading  25 % of 200 B'], [0, '', 'Digest: x']]);
+    testCase('nice scale', [0, 0.37, 1, 7, 120].map(v => UI.niceMax(v)), [1, 0.5, 1, 10, 200]);
+
+    console.log(`--- All ${testCaseNum} tests passed successfully! ---`);
+}
+
+// --- Initial Load ---
+window.addEventListener('load', () => {
+    runTests();       // Autorun tests on startup
+    App.init();
+});
+</script>
+</body>
+</html>
